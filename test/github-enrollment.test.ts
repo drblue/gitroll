@@ -96,7 +96,7 @@ async function runEnrollment(t: TestContext, startsOutside: boolean, revokeBefor
 	const browser = app.browser();
 	await browser.signIn(21, link);
 	const roster = await (await browser.request(link)).text();
-	const entryId = roster.match(/<option value="(\d+)">Agneta<\/option>/)?.[1];
+	const entryId = roster.match(/<option value="([^"]+)">Agneta<\/option>/)?.[1];
 	assert(entryId);
 	assert.equal((await browser.request(link, { csrf: await browser.csrf(link), entryId })).status, 303);
 	async function revoke() {

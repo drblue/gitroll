@@ -12,6 +12,14 @@ const labels: Record<EnrollmentStatus, string> = {
 	failed: 'Registreringen behöver slutföras',
 };
 
+function rosterLabel(item: RosterEntry, revoked: boolean, active: boolean | undefined) {
+	if (!item.account) return 'Oregistrerad';
+	if (revoked) return 'Återkallad åtkomst';
+	if (active === undefined) return 'Medlemskapet kunde inte verifieras';
+	if (active) return labels.active;
+	return labels[item.status === 'active' ? 'failed' : item.status ?? 'claimed'];
+}
+
 export function teacherRegistration(path: string, csrf: string, classId: number, registration: Registration) {
 	const registrationPath = `/register/${classId}/${registration.token}`;
 	return `<section><h2>Registrering</h2>
@@ -26,13 +34,21 @@ export function teacherRegistration(path: string, csrf: string, classId: number,
 }
 
 export function teacherRoster(
-	path: string, csrf: string, store: ReturnType<typeof rosterStore>, classId: number, accountLinks: (entry: RosterEntry) => string, isRevoked: (account: Account) => boolean,
+	path: string, csrf: string, store: ReturnType<typeof rosterStore>, classId: number,
+	accountLinks: {
+		forRow(entry: RosterEntry): string;
+		isRevoked(account: Account): boolean;
+		activeAccounts: ReadonlySet<number> | undefined;
+	},
 ) {
 	const rosterPath = path + '/roster';
 	return `<section><h2>Klasslista</h2>
-		${store.entries(classId).map((item) => `<article>
-			<p>${item.account ? h(item.account.username) + ' · ' : ''}${item.account && isRevoked(item.account) ? 'Återkallad åtkomst' : item.status ? labels[item.status] : 'Oregistrerad'}</p>
-			${item.account && !isRevoked(item.account) && item.status !== 'active' ? `<form method="post" action="${h(rosterPath)}/${item.id}/retry">
+		${store.entries(classId).map((item) => {
+			const revoked = !!item.account && accountLinks.isRevoked(item.account);
+			const active = item.account ? accountLinks.activeAccounts?.has(item.account.id) : undefined;
+			return `<article>
+			<p>${item.account ? h(item.account.username) + ' · ' : ''}${rosterLabel(item, revoked, active)}</p>
+			${item.account && !revoked && !active ? `<form method="post" action="${h(rosterPath)}/${item.id}/retry">
 				${csrfInput(csrf)}
 				<input type="hidden" name="accountId" value="${item.account.id}">
 				<button class="secondary">Försök slutföra registreringen igen</button>
@@ -43,13 +59,14 @@ export function teacherRoster(
 				<label>Visningsnamn<input name="displayName" maxlength="120" value="${h(item.displayName)}"></label>
 				<button>Spara namn</button>
 			</form>
-			${accountLinks(item)}
+			${accountLinks.forRow(item)}
 			<form method="post" action="${h(rosterPath)}/${item.id}/delete">
 				${csrfInput(csrf)}
 				<input type="hidden" name="accountId" value="${item.account?.id ?? ''}">
 				<button class="secondary">Ta bort från klasslistan</button>
 			</form>
-		</article>`).join('')}
+		</article>`;
+		}).join('')}
 		<h3>Lägg till namn</h3>
 		<form method="post" action="${h(rosterPath)}">
 			${csrfInput(csrf)}
@@ -72,8 +89,7 @@ export async function updateRoster(
 	csrf: string, store: ReturnType<typeof rosterStore>, classId: number, id: string | undefined, deleteEntry: boolean,
 	isPending: EnrollmentPending,
 ) {
-	const form = id === 'import' ? await readMultipartForm(request) : await readForm(request);
-	if (form.get('csrf') !== csrf) throw new HttpError(403, 'Formuläret har gått ut. Ladda om sidan.');
+	const form = id === 'import' ? await readMultipartForm(request, csrf) : await readForm(request, csrf);
 	if (id === 'import') {
 		const file = form.get('file');
 		if (!(file instanceof File) || !file.size) throw new HttpError(400, 'Välj en CSV-fil.');

@@ -74,7 +74,7 @@ test('only signed-in students can see names while their class registration link 
 });
 
 function rosterChoice(html: string, name: string) {
-	const id = [...html.matchAll(/<option value="(\d+)">([^<]+)<\/option>/g)].find((match) => match[2] === name)?.[1];
+	const id = [...html.matchAll(/<option value="([^"]+)">([^<]+)<\/option>/g)].find((match) => match[2] === name)?.[1];
 	assert(id);
 	return id;
 }
@@ -119,8 +119,8 @@ test('concurrent claims leave one linked account per entry and one entry per acc
 	const newcomer = app.browser();
 	await newcomer.signIn(23, link);
 	const remaining = await (await newcomer.request(link)).text();
-	assert.doesNotMatch(remaining, /<option value="\d+">Agneta<\/option>/);
-	if (claims[1].status === 303) assert.doesNotMatch(remaining, /<option value="\d+">Bea<\/option>/);
+	assert.doesNotMatch(remaining, /<option value="[^"]+">Agneta<\/option>/);
+	if (claims[1].status === 303) assert.doesNotMatch(remaining, /<option value="[^"]+">Bea<\/option>/);
 });
 
 test('an organization member resumes their claimed registration and opens every assignment after team membership is verified', async (t) => {
@@ -128,6 +128,7 @@ test('an organization member resumes their claimed registration and opens every 
 	const writes: Array<[number, number]> = [];
 	let allowTeamWrite = false;
 	const app = await setup(t, {
+		listTeamMembers: async (team) => team === 20 ? [...memberships].map((id) => ({ id, username: `student-${id}` })) : [],
 		async teamMembership(team, account) {
 			return team === 20 && memberships.has(account.id) ? 'active' : 'none';
 		},
@@ -177,4 +178,27 @@ test('an organization member resumes their claimed registration and opens every 
 	assert.match(assignments, /Andra uppgiften/);
 	assert.doesNotMatch(assignments, /Välj ditt namn/);
 	assert.match(await (await teacher.request(teacherPath)).text(), /student-21 · Medlem i klassen/);
+});
+
+test('a student cannot confirm a roster name changed since their selection page was shown', async (t) => {
+	const app = await setup(t);
+	const { teacher, teacherPath, csrf, link } = await classRegistration(app);
+	const student = app.browser();
+	await student.signIn(21, link);
+	const studentPage = async () => (await student.request(link)).text();
+	const stale = rosterChoice(await studentPage(), 'Agneta');
+	const studentCsrf = await student.csrf(link);
+	const teacherPage = await (await teacher.request(teacherPath)).text();
+	const entry = teacherPage.match(/action="([^"]*\/roster\/\d+)"[^]*?value="Agneta"/)?.[1];
+	assert(entry);
+
+	assert.equal((await teacher.request(entry, { csrf, name: 'Agneta', displayName: 'Eva' })).status, 303);
+	const rejected = await student.request(link, { csrf: studentCsrf, entryId: stale });
+	assert.equal(rejected.status, 409);
+	assert.match(await rejected.text(), /Ladda om sidan/);
+
+	const relabelled = rosterChoice(await studentPage(), 'Eva');
+	assert.equal((await teacher.request(entry, { csrf, name: 'Another roster name', displayName: 'Eva' })).status, 303);
+	assert.equal((await student.request(link, { csrf: studentCsrf, entryId: relabelled })).status, 409);
+	assert.equal((await student.request(link, { csrf: studentCsrf, entryId: rosterChoice(await studentPage(), 'Eva') })).status, 303);
 });

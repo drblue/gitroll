@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { assertClassAccess, type classAccessStore } from './class-access.ts';
+import { assertClassAccess, type classAccessStore, type createClassAccess } from './class-access.ts';
 import type { Class } from './database.ts';
 import type { Account, GitHub } from './github.ts';
 import { csrfInput, escapeHtml as h, HttpError, positiveId, readForm, redirect } from './http.ts';
@@ -13,12 +13,13 @@ export function assertEnrollmentIdle(isPending: EnrollmentPending, classId: numb
 
 export async function accountLinkControls(
 	path: string, csrf: string, github: GitHub, roster: ReturnType<typeof rosterStore>, current: Class,
-	access: ReturnType<typeof classAccessStore>,
+	access: ReturnType<typeof createClassAccess>,
 ) {
 	const members = await github.listTeamMembers(current.teamId).catch(() => undefined);
 	const entries = roster.entries(current.id);
 	const linked = new Set(entries.map((entry) => entry.account?.id));
-	const active = new Set(members?.map((member) => member.id));
+	const activeAccounts = members && new Set(members.map((member) => member.id));
+	const pending = await access.pendingWithoutRoster(current, activeAccounts);
 	const revoked = access.list(current.id);
 	const revokedIds = new Set(revoked.map((account) => account.id));
 	const isRevoked = (account: Account) => revokedIds.has(account.id);
@@ -67,15 +68,21 @@ export async function accountLinkControls(
 			${accessForm(account, 'restore', 'Tillåt registrering igen')}
 		</article>`;
 	}).join('');
+	const pendingAccounts = pending.map(({ account, pending }) => `<article>
+		<p>${h(account.username)}${pending === undefined ? ' · Inbjudans status kunde inte verifieras' : ''}</p>
+		${accessForm(account, 'revoke', 'Återkalla åtkomst')}
+	</article>`).join('');
 
 	return {
+		activeAccounts,
 		isRevoked,
 		section: `<section><h2>Teammedlemmar utan namn i klasslistan</h2>${content}</section>
+			${pendingAccounts ? `<section><h2>Väntande GitHub-inbjudningar utan namn i klasslistan</h2>${pendingAccounts}</section>` : ''}
 			${revocations ? `<section><h2>Återkallad åtkomst</h2>${revocations}</section>` : ''}`,
 		forRow(entry: RosterEntry) {
 			const account = entry.account;
 			if (!account) return '';
-			const move = !isRevoked(account) && available.length && active.has(account.id) ? linkForm(account, 'Flytta konto', entry.id) : '';
+			const move = !isRevoked(account) && available.length && activeAccounts?.has(account.id) ? linkForm(account, 'Flytta konto', entry.id) : '';
 			return `${move}${isRevoked(account) ? '' : accessForm(account, 'revoke', 'Återkalla åtkomst')}
 				<form method="post" action="${h(path)}/roster/${entry.id}/unlink">
 					${csrfInput(csrf)}
@@ -90,8 +97,7 @@ export async function updateAccountLink(
 	request: IncomingMessage, response: ServerResponse, csrf: string, github: GitHub,
 	roster: ReturnType<typeof rosterStore>, current: Class, accountId: number, isPending: EnrollmentPending, access: ReturnType<typeof classAccessStore>,
 ) {
-	const form = await readForm(request);
-	if (form.get('csrf') !== csrf) throw new HttpError(403, 'Formuläret har gått ut. Ladda om sidan.');
+	const form = await readForm(request, csrf);
 	if (positiveId(form.get('teamId')) !== current.teamId) throw new HttpError(409, 'Studentteamet har ändrats. Ladda om sidan.');
 	const entryId = positiveId(form.get('entryId'));
 	const source = form.get('sourceEntryId');
@@ -111,8 +117,7 @@ export async function resetAccountLink(
 	request: IncomingMessage, response: ServerResponse, csrf: string,
 	roster: ReturnType<typeof rosterStore>, classId: number, entryId: number, isPending: EnrollmentPending,
 ) {
-	const form = await readForm(request);
-	if (form.get('csrf') !== csrf) throw new HttpError(403, 'Formuläret har gått ut. Ladda om sidan.');
+	const form = await readForm(request, csrf);
 	const accountId = positiveId(form.get('accountId'));
 	assertEnrollmentIdle(isPending, classId, accountId);
 	roster.unlinkMember(classId, entryId, accountId);

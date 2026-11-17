@@ -22,11 +22,19 @@ export function createEnrollment(
 	}
 
 	async function invite(current: Class, account: Account) {
-		const invitation = await github.createOrganizationInvitation(current.teamId, account).catch(async (error: unknown) => {
-			if (error instanceof GitHubError && error.status === 422 && await github.pendingOrganizationInvitation(account)) return;
+		// Keep enough context to find an invitation even if GitHub's write response is lost.
+		invitations.remember(current.id, account, null);
+		const invitation = await github.createOrganizationInvitation(current.teamId, account).then((created) => {
+			invitations.record({ ...created, classId: current.id, teamId: current.teamId, accountId: account.id });
+			return created;
+		}).catch(async (error: unknown) => {
+			if (error instanceof GitHubError && error.status === 422) {
+				const pending = await github.pendingOrganizationInvitation(account);
+				if (pending) return pending;
+			}
 			throw error;
 		});
-		if (invitation) invitations.record({ ...invitation, classId: current.id, teamId: current.teamId, accountId: account.id });
+		invitations.remember(current.id, account, invitation.id);
 	}
 
 	async function attempt(current: Class, account: Account) {
@@ -38,18 +46,25 @@ export function createEnrollment(
 		let status: EnrollmentStatus;
 		try {
 			if (await github.teamMembership(current.teamId, account) === 'active') {
+				invitations.forget(current.id, account.id);
 				status = 'active';
 			} else {
 				const membership = await github.organizationMembership(account);
 				if (membership === 'active') {
 					if (!stillLinked()) return;
+					invitations.forget(current.id, account.id);
 					await github.addTeamMember(current.teamId, account);
 					status = await github.teamMembership(current.teamId, account) === 'active' ? 'active' : 'failed';
-				} else if (membership === 'pending' || await github.pendingOrganizationInvitation(account)) {
-					status = 'pending';
 				} else {
+					const pending = await github.pendingOrganizationInvitation(account).catch((error: unknown) => {
+						if (membership !== 'pending') throw error;
+					});
 					if (!stillLinked()) return;
-					await invite(current, account);
+					if (membership === 'pending' || pending) {
+						invitations.remember(current.id, account, pending?.id ?? null);
+					} else {
+						await invite(current, account);
+					}
 					status = 'pending';
 				}
 			}
