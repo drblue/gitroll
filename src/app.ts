@@ -59,19 +59,7 @@ export function createApp(config: AppConfig, options: { github?: GitHub } = {}) 
 			if (!config.teacherIds.has(session.account.id)) {
 				throw new HttpError(403, 'Det här GitHub-kontot har inte tillgång till lärarsidan.');
 			}
-			const retry = /^\/teacher\/classes\/(\d+)\/roster\/(\d+)\/retry$/.exec(path);
-			if (request.method === 'POST' && retry) {
-				const form = await readForm(request);
-				if (form.get('csrf') !== session.csrf) throw new HttpError(403, 'Formuläret har gått ut. Ladda om sidan.');
-				const classId = positiveId(retry[1]);
-				const current = classes.find(classId);
-				const entry = roster.entry(classId, positiveId(retry[2]));
-				if (!current || !entry) throw new HttpError(404, 'Namnet finns inte i den här klassen.');
-				if (!entry.account || entry.status === 'active') throw new HttpError(409, 'Det finns ingen registrering att försöka slutföra.');
-				await enrollment.enroll(current, entry.account);
-				return redirect(response, `/teacher/classes/${classId}`);
-			}
-			return handleTeacher(request, response, path, session.account.username, session.csrf, classes, github, roster);
+			return handleTeacher(request, response, path, session.account.username, session.csrf, classes, github, roster, enrollment);
 		}
 		const registrationMatch = /^\/register\/(\d+)\/([A-Za-z0-9_-]{43})$/.exec(path);
 		const studentClass = /^\/classes\/(\d+)$/.exec(path);

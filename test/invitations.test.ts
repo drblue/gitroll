@@ -78,22 +78,25 @@ test('a teacher can retry failed and expired invitations for a linked student', 
 
 	const failed = await (await teacher.request(current.teacherPath)).text();
 	assert.match(failed, /student-21 · Registreringen behöver slutföras/);
-	const retry = failed.match(/action="([^"]*\/roster\/\d+\/retry)"/)?.[1];
+	const retry = failed.match(/action="([^"]*\/roster\/\d+\/retry)"[^<]*>[^]*?name="accountId" value="(\d+)"/);
 	assert(retry);
+	const [, retryPath, accountId] = retry;
+	assert.equal(accountId, '21');
 	const studentCsrf = await student.csrf(current.studentPath);
-	assert.equal((await student.request(retry, { csrf: studentCsrf })).status, 403);
-	assert.equal((await teacher.request(retry, { csrf: studentCsrf })).status, 403);
+	assert.equal((await student.request(retryPath, { csrf: studentCsrf, accountId })).status, 403);
+	assert.equal((await teacher.request(retryPath, { csrf: studentCsrf, accountId })).status, 403);
+	assert.equal((await teacher.request(retryPath, { csrf: current.csrf, accountId: '22' })).status, 409);
 
 	state = 'expired';
 	assert.equal((await teacher.request(current.teacherPath + '/registration', { csrf: current.csrf, action: 'close' })).status, 303);
-	assert.equal((await teacher.request(retry, { csrf: current.csrf })).status, 303);
+	assert.equal((await teacher.request(retryPath, { csrf: current.csrf, accountId })).status, 303);
 	assert.equal(invitations, 2);
-	assert.equal((await teacher.request(retry, { csrf: current.csrf })).status, 303);
+	assert.equal((await teacher.request(retryPath, { csrf: current.csrf, accountId })).status, 303);
 	assert.equal(invitations, 2);
 	assert.match(await (await student.request(current.studentPath)).text(), /Agneta/);
 
 	state = 'expired';
-	assert.equal((await teacher.request(retry, { csrf: current.csrf })).status, 303);
+	assert.equal((await teacher.request(retryPath, { csrf: current.csrf, accountId })).status, 303);
 	assert.equal(invitations, 3);
 	state = 'accepted';
 	assert.equal((await student.request(current.studentPath + '/check', { csrf: studentCsrf })).status, 303);

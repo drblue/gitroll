@@ -64,5 +64,8 @@ export function createEnrollment(
 			accountQueue.set(account.id, operation);
 			return operation;
 		},
+		isPending(classId: number, accountId: number) {
+			return inProgress.has(`${classId}:${accountId}`);
+		},
 	};
 }

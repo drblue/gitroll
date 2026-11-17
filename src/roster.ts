@@ -83,6 +83,14 @@ export function rosterStore(db: DatabaseSync) {
 		return { token: String(row.token), open: row.isOpen === 1 };
 	}
 
+	function unlinkMember(classId: number, entryId: number, accountId: number) {
+		const updated = db.prepare(`
+			UPDATE roster_entries SET account_id = NULL, username = NULL, status = NULL
+			WHERE class_id = ? AND id = ? AND account_id = ?
+		`).run(classId, entryId, accountId);
+		if (!updated.changes) throw new HttpError(409, 'Kontokopplingen har ändrats. Ladda om sidan.');
+	}
+
 	return {
 		registration,
 		updateRegistration(classId: number, action: RegistrationAction) {
@@ -124,6 +132,27 @@ export function rosterStore(db: DatabaseSync) {
 				throw error;
 			}
 		},
+		linkMember(classId: number, teamId: number, entryId: number, account: Account, sourceEntryId?: number) {
+			db.exec('BEGIN IMMEDIATE');
+			try {
+				if (sourceEntryId !== undefined) {
+					if (entryId === sourceEntryId) throw new HttpError(400, 'Välj ett annat namn i klasslistan.');
+					unlinkMember(classId, sourceEntryId, account.id);
+				}
+				const updated = db.prepare(`
+					UPDATE roster_entries SET account_id = ?, username = ?, status = 'active'
+					WHERE class_id = ? AND id = ? AND account_id IS NULL
+						AND EXISTS (SELECT 1 FROM classes WHERE id = ? AND team_id = ?)
+						AND NOT EXISTS (SELECT 1 FROM roster_entries WHERE class_id = ? AND account_id = ?)
+				`).run(account.id, account.username, classId, entryId, classId, teamId, classId, account.id);
+				if (!updated.changes) throw new HttpError(409, 'Klasslistan har ändrats. Ladda om sidan.');
+				db.exec('COMMIT');
+			} catch (error) {
+				db.exec('ROLLBACK');
+				throw error;
+			}
+		},
+		unlinkMember,
 		setStatus(classId: number, entryId: number, account: Account, status: EnrollmentStatus) {
 			db.prepare('UPDATE roster_entries SET username = ?, status = ? WHERE class_id = ? AND id = ? AND account_id = ?')
 				.run(account.username, status, classId, entryId, account.id);
@@ -139,8 +168,14 @@ export function rosterStore(db: DatabaseSync) {
 			return rows.map(entry);
 		},
 		saveEntry,
-		removeEntry(classId: number, id: number) {
-			return db.prepare('DELETE FROM roster_entries WHERE class_id = ? AND id = ?').run(classId, id).changes > 0;
+		removeEntry(classId: number, id: number, expectedAccountId: number | null) {
+			const updated = db.prepare('DELETE FROM roster_entries WHERE class_id = ? AND id = ? AND account_id IS ?')
+				.run(classId, id, expectedAccountId);
+			if (updated.changes) return;
+			if (!db.prepare('SELECT 1 FROM roster_entries WHERE class_id = ? AND id = ?').get(classId, id)) {
+				throw new HttpError(404, 'Namnet finns inte i den här klassen.');
+			}
+			throw new HttpError(409, 'Klasslistan har ändrats. Ladda om sidan.');
 		},
 		importEntries(classId: number, names: RosterName[]) {
 			db.exec('BEGIN IMMEDIATE');
