@@ -20,7 +20,7 @@ export function studentRoster(response: ServerResponse, className: string, path:
 		${csrfInput(csrf)}
 		<label>Ditt namn<select name="entryId" required>
 			<option value="">Välj ditt namn</option>
-			${entries.map(({ id, displayName }) => `<option value="${id}">${h(displayName)}</option>`).join('')}
+			${entries.map(({ id, nameRevision, displayName }) => `<option value="${id}:${nameRevision}">${h(displayName)}</option>`).join('')}
 		</select></label>
 		<button>Bekräfta ditt namn</button>
 	</form>` : '<p>Det finns inga lediga namn. Kontakta din lärare.</p>';

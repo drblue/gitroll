@@ -63,8 +63,7 @@ export async function handleTeacher(
 		const current = store.find(positiveId(accessMatch[1]));
 		if (!current) throw new HttpError(404, 'Klassen finns inte.');
 		const accountId = positiveId(accessMatch[2]);
-		const form = await readForm(request);
-		if (form.get('csrf') !== csrf) throw new HttpError(403, 'Formuläret har gått ut. Ladda om sidan.');
+		const form = await readForm(request, csrf);
 		if (positiveId(form.get('teamId')) !== current.teamId) throw new HttpError(409, 'Studentteamet har ändrats. Ladda om sidan.');
 		const action = form.get('action');
 		if (action === 'revoke') {
@@ -78,8 +77,7 @@ export async function handleTeacher(
 	}
 	const retryMatch = /^\/teacher\/classes\/(\d+)\/roster\/(\d+)\/retry$/.exec(path);
 	if (request.method === 'POST' && retryMatch) {
-		const form = await readForm(request);
-		if (form.get('csrf') !== csrf) throw new HttpError(403, 'Formuläret har gått ut. Ladda om sidan.');
+		const form = await readForm(request, csrf);
 		const classId = positiveId(retryMatch[1]);
 		const current = store.find(classId);
 		const entry = roster.entry(classId, positiveId(retryMatch[2]));
@@ -88,7 +86,6 @@ export async function handleTeacher(
 			throw new HttpError(409, 'Kontokopplingen har ändrats. Ladda om sidan.');
 		}
 		assertClassAccess(access, classId, entry.account.id);
-		if (entry.status === 'active') throw new HttpError(409, 'Registreringen är redan slutförd.');
 		await enrollment.enroll(current, entry.account);
 		return redirect(response, `/teacher/classes/${classId}`);
 	}
@@ -114,8 +111,7 @@ export async function handleTeacher(
 	if (request.method === 'POST' && registrationMatch) {
 		const classId = positiveId(registrationMatch[1]);
 		if (!store.find(classId)) throw new HttpError(404, 'Klassen finns inte.');
-		const form = await readForm(request);
-		if (form.get('csrf') !== csrf) throw new HttpError(403, 'Formuläret har gått ut. Ladda om sidan.');
+		const form = await readForm(request, csrf);
 		const action = form.get('action');
 		if (action !== 'open' && action !== 'close' && action !== 'rotate') throw new HttpError(400, 'Välj en registreringsåtgärd.');
 		roster.updateRegistration(classId, action);
@@ -147,7 +143,7 @@ export async function handleTeacher(
 			<p><a href="/teacher">Alla klasser</a> · <a href="/classes/${current.id}">Öppna klassens elevsida</a></p>
 			<section><h2>Klassinställningar</h2>${classForm(teacherPath, csrf, teams, current)}</section>
 			${teacherRegistration(teacherPath, csrf, current.id, roster.registration(current.id))}
-			${teacherRoster(teacherPath, csrf, roster, current.id, accountLinks.forRow, accountLinks.isRevoked)}
+			${teacherRoster(teacherPath, csrf, roster, current.id, accountLinks)}
 			${accountLinks.section}
 			<section><h2>Uppgifter</h2>
 				${assignments.length ? assignments.map((item) => `<article>${assignmentForm(teacherPath + '/assignments', csrf, item)}</article>`).join('') : '<p>Klassen har inga uppgifter ännu.</p>'}
@@ -156,8 +152,7 @@ export async function handleTeacher(
 		`);
 	}
 	if (request.method === 'POST' && (path === '/teacher/classes' || current)) {
-		const form = await readForm(request);
-		if (form.get('csrf') !== csrf) throw new HttpError(403, 'Formuläret har gått ut. Ladda om sidan.');
+		const form = await readForm(request, csrf);
 		if (!classMatch?.[2]) {
 			const name = requiredText(form, 'name', 'Klassnamnet');
 			const teamId = positiveId(form.get('teamId'));

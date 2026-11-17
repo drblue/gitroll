@@ -25,7 +25,7 @@ async function openClass(teacher: Teacher, teamId: number) {
 
 async function selection(student: Student, link: string) {
 	const html = await (await student.request(link)).text();
-	const entryId = html.match(/<option value="(\d+)">Agneta<\/option>/)?.[1];
+	const entryId = html.match(/<option value="([^"]+)">Agneta<\/option>/)?.[1];
 	assert(entryId);
 	return { csrf: await student.csrf(link), entryId };
 }
@@ -235,4 +235,56 @@ test('revocation leaves the account outside the team when enrollment was already
 	} finally {
 		finish.resolve();
 	}
+});
+
+test('a teacher can find and revoke pending class access after unlinking or deleting roster entries', async (t) => {
+	let pending = false;
+	const cancelled: number[] = [];
+	const app = await setup(t, {
+		organizationMembership: async () => pending ? 'pending' : 'none',
+		pendingOrganizationInvitation: async () => pending ? { id: 80 } : undefined,
+		async createOrganizationInvitation(teamId, account) {
+			assert.equal(teamId, 20);
+			assert.equal(account.id, 21);
+			assert(!pending);
+			pending = true;
+			return { id: 80 };
+		},
+		invitationTeams: async () => [20],
+		async cancelOrganizationInvitation(id) {
+			cancelled.push(id);
+			pending = false;
+		},
+	});
+	const teacher = await teacherBrowser(app);
+	const current = await openClass(teacher, 20);
+	const other = await openClass(teacher, 30);
+	const student = app.browser();
+	await student.signIn(21, current.link);
+	assert.equal((await student.request(current.link, await selection(student, current.link))).status, 303);
+	assert.doesNotMatch(await (await teacher.request(other.teacherPath)).text(), /student-21/);
+	assert.equal((await student.request(other.link, await selection(student, other.link))).status, 303);
+
+	const teacherPage = async (item: typeof current) => (await teacher.request(item.teacherPath)).text();
+	const unlink = (await teacherPage(current)).match(/action="([^"]*\/roster\/\d+\/unlink)"/)?.[1];
+	const remove = (await teacherPage(other)).match(/action="([^"]*\/roster\/\d+\/delete)"/)?.[1];
+	assert(unlink && remove);
+	assert.equal((await teacher.request(unlink, { csrf: current.csrf, accountId: '21' })).status, 303);
+	assert.equal((await teacher.request(remove, { csrf: other.csrf, accountId: '21' })).status, 303);
+	assert(pending);
+	assert.match(await teacherPage(current), /Väntande GitHub-inbjudningar utan namn i klasslistan[^]*student-21[^]*access\/21"/);
+	assert.match(await teacherPage(other), /Väntande GitHub-inbjudningar utan namn i klasslistan[^]*student-21[^]*access\/21"/);
+
+	assert.equal((await current.access('revoke')).status, 303);
+	assert.deepEqual(cancelled, []);
+	assert.match(await teacherPage(current), /Ta bort klassens studentteam från den väntande inbjudan i GitHub/);
+	assert.equal((await student.request(current.link)).status, 403);
+	assert.equal((await other.access('revoke')).status, 303);
+	assert.match(await teacherPage(other), /Gitroll har bekräftat/);
+	assert.deepEqual(cancelled, []);
+
+	assert.equal((await current.access('revoke')).status, 303);
+	assert.deepEqual(cancelled, [80]);
+	assert(!pending);
+	assert.match(await teacherPage(current), /Gitroll har bekräftat/);
 });

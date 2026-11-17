@@ -50,24 +50,35 @@ async function readBody(request: IncomingMessage): Promise<Buffer> {
 	return Buffer.concat(chunks);
 }
 
-export async function readForm(request: IncomingMessage): Promise<URLSearchParams> {
+export function expiredForm() {
+	return new HttpError(403, 'Formuläret har gått ut. Ladda om sidan.');
+}
+
+function validateCsrf<T extends URLSearchParams | FormData>(form: T, csrf: string): T {
+	if (form.get('csrf') !== csrf) throw expiredForm();
+	return form;
+}
+
+export async function readForm(request: IncomingMessage, csrf: string): Promise<URLSearchParams> {
 	if (request.headers['content-type']?.split(';', 1)[0] !== 'application/x-www-form-urlencoded') {
 		throw new HttpError(415, 'Formuläret kunde inte läsas.');
 	}
-	return new URLSearchParams((await readBody(request)).toString('utf8'));
+	return validateCsrf(new URLSearchParams((await readBody(request)).toString('utf8')), csrf);
 }
 
-export async function readMultipartForm(request: IncomingMessage): Promise<FormData> {
+export async function readMultipartForm(request: IncomingMessage, csrf: string): Promise<FormData> {
 	const contentType = request.headers['content-type'];
 	if (contentType?.split(';', 1)[0] !== 'multipart/form-data') {
 		throw new HttpError(415, 'Formuläret kunde inte läsas.');
 	}
 	const body = await readBody(request);
+	let form: FormData;
 	try {
-		return await new Response(Uint8Array.from(body), { headers: { 'Content-Type': contentType } }).formData();
+		form = await new Response(Uint8Array.from(body), { headers: { 'Content-Type': contentType } }).formData();
 	} catch {
 		throw new HttpError(400, 'Formuläret kunde inte läsas.');
 	}
+	return validateCsrf(form, csrf);
 }
 
 export function csrfInput(csrf: string): string {

@@ -18,7 +18,7 @@ async function openClass(teacher: Awaited<ReturnType<typeof teacherBrowser>>, na
 
 async function chooseName(student: ReturnType<Awaited<ReturnType<typeof setup>>['browser']>, link: string) {
 	const html = await (await student.request(link)).text();
-	const entryId = html.match(/<option value="(\d+)">Agneta<\/option>/)?.[1];
+	const entryId = html.match(/<option value="([^"]+)">Agneta<\/option>/)?.[1];
 	assert(entryId);
 	assert.equal((await student.request(link, { csrf: await student.csrf(link), entryId })).status, 303);
 }

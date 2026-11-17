@@ -9,7 +9,7 @@ import { rosterStore } from './roster.ts';
 import { handleTeacher } from './teacher.ts';
 import { createGitHub, GitHubError } from './github.ts';
 import type { GitHub, GitHubConfig } from './github.ts';
-import { escapeHtml as h, HttpError, page, positiveId, readForm, redirect } from './http.ts';
+import { escapeHtml as h, expiredForm, HttpError, page, positiveId, readForm, redirect } from './http.ts';
 import { createSessions, signInLink } from './session.ts';
 import { studentAssignments, studentRegistrationStatus, studentRoster, studentSignIn } from './student.ts';
 
@@ -49,8 +49,8 @@ export function createApp(config: AppConfig, options: { github?: GitHub } = {}) 
 			return sessions.callback(request, response, url.searchParams);
 		}
 		if (request.method === 'POST' && path === '/auth/logout') {
-			const form = await readForm(request);
-			if (!session || form.get('csrf') !== session.csrf) throw new HttpError(403, 'Formuläret har gått ut. Ladda om sidan.');
+			if (!session) throw expiredForm();
+			await readForm(request, session.csrf);
 			return sessions.end(request, response);
 		}
 		if (path === '/') {
@@ -73,8 +73,8 @@ export function createApp(config: AppConfig, options: { github?: GitHub } = {}) 
 			const classId = positiveId((registrationMatch ?? enrollmentCheck)![1]);
 			const current = classes.find(classId);
 			if (!current) throw new HttpError(404, 'Klassen finns inte.');
-			const form = await readForm(request);
-			if (!session || form.get('csrf') !== session.csrf) throw new HttpError(403, 'Formuläret har gått ut. Ladda om sidan.');
+			if (!session) throw expiredForm();
+			const form = await readForm(request, session.csrf);
 			const { account } = session;
 			assertClassAccess(access, classId, account.id);
 			if (registrationMatch) {
@@ -85,7 +85,9 @@ export function createApp(config: AppConfig, options: { github?: GitHub } = {}) 
 				});
 				assertClassAccess(access, classId, account.id);
 				if (membership === 'active') return redirect(response, `/classes/${classId}`);
-				roster.claim(classId, registrationMatch[2], positiveId(form.get('entryId')), account, current.teamId);
+				const choice = /^(\d+):(\d+)$/.exec(form.get('entryId') ?? '');
+				if (!choice) throw new HttpError(400, 'Välj ditt namn i klasslistan.');
+				roster.claim(classId, registrationMatch[2], positiveId(choice[1]), positiveId(choice[2]), account, current.teamId);
 			} else if (!roster.linkedEntry(classId, account.id)) {
 				throw new HttpError(403, 'Ditt GitHub-konto har inget namn i klassen.');
 			}

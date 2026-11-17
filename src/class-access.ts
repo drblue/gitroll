@@ -77,8 +77,9 @@ export function createClassAccess(
 
 			const attached = teamIds.includes(current.teamId);
 			const otherwiseUsed = teamIds.some((id) => id !== current.teamId) || classes.list().some((other) => {
-				const entry = roster.linkedEntry(other.id, account.id);
-				return other.id !== current.id && entry && !access.find(other.id, account.id);
+				if (other.id === current.id || access.find(other.id, account.id)) return false;
+				const saved = invitations.find(other.id, account.id);
+				return roster.linkedEntry(other.id, account.id) || (saved && (saved.invitationId === invite.id || saved.invitationId === null));
 			});
 			const exclusive = attached && !otherwiseUsed && invitations.owns(invite.id, current.id, account.id);
 			if (exclusive) await github.cancelOrganizationInvitation(invite.id).catch(() => {});
@@ -93,15 +94,35 @@ export function createClassAccess(
 
 	return {
 		...access,
+		async pendingWithoutRoster(current: Class, activeAccounts: ReadonlySet<number> | undefined) {
+			const candidates = invitations.list(current.id).filter(({ id }) =>
+				!activeAccounts?.has(id) && !roster.linkedEntry(current.id, id) && !access.find(current.id, id),
+			);
+			const results = await Promise.all(candidates.map(async (account) => {
+				try {
+					const invitation = await github.pendingOrganizationInvitation(account);
+					const pending = invitation
+						? account.invitationId === null || account.invitationId === invitation.id
+						: await github.organizationMembership(account) === 'pending' ? undefined : false;
+					return { account, pending };
+				} catch {
+					return { account, pending: undefined };
+				}
+			}));
+			return results.filter(({ account, pending }) => pending !== false
+				&& !roster.linkedEntry(current.id, account.id) && !access.find(current.id, account.id));
+		},
 		async revoke(current: Class, accountId: number) {
 			const previous = access.find(current.id, accountId);
 			const account = roster.linkedEntry(current.id, accountId)?.account ?? previous
+				?? invitations.find(current.id, accountId)
 				?? (await github.listTeamMembers(current.teamId)).find((member) => member.id === accountId);
 			if (classes.find(current.id)?.teamId !== current.teamId) throw new HttpError(409, 'Studentteamet har ändrats. Ladda om sidan.');
 			if (!account) throw new HttpError(404, 'Kontot finns inte i den här klassens klasslista eller studentteam.');
 			access.save(current.id, account, 'unverified');
 			const outcome = await removeGitHubAccess(current, account).catch(() => 'unverified' as const);
 			access.save(current.id, account, outcome);
+			if (outcome === 'verified') invitations.forget(current.id, accountId);
 		},
 		restoreEligibility(current: Class, accountId: number) {
 			if (classes.find(current.id)?.teamId !== current.teamId) throw new HttpError(409, 'Studentteamet har ändrats. Ladda om sidan.');

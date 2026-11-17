@@ -12,6 +12,7 @@ export type EnrollmentStatus = 'claimed' | 'pending' | 'active' | 'failed';
 export type RosterName = { name: string; displayName?: string };
 export type RosterEntry = {
 	id: number;
+	nameRevision: number;
 	name: string;
 	displayName: string;
 	account: Account | null;
@@ -22,6 +23,17 @@ type RosterRow = Omit<RosterEntry, 'account'> & { accountId: number | null; user
 
 function entry({ accountId, username, ...row }: RosterRow): RosterEntry {
 	return { ...row, account: accountId === null || username === null ? null : { id: accountId, username } };
+}
+
+function writeTransaction(db: DatabaseSync, write: () => void) {
+	db.exec('BEGIN IMMEDIATE');
+	try {
+		write();
+		db.exec('COMMIT');
+	} catch (error) {
+		db.exec('ROLLBACK');
+		throw error;
+	}
 }
 
 export function rosterStore(db: DatabaseSync) {
@@ -36,6 +48,7 @@ export function rosterStore(db: DatabaseSync) {
 			id INTEGER PRIMARY KEY AUTOINCREMENT,
 			class_id INTEGER NOT NULL REFERENCES classes(id) ON DELETE CASCADE,
 			name TEXT NOT NULL,
+			name_revision INTEGER NOT NULL DEFAULT 1,
 			display_name TEXT NOT NULL COLLATE NOCASE,
 			account_id INTEGER,
 			username TEXT,
@@ -46,7 +59,12 @@ export function rosterStore(db: DatabaseSync) {
 			UNIQUE(class_id, account_id)
 		) STRICT;
 	`);
-	const columns = 'id, name, display_name AS displayName, account_id AS accountId, username, status';
+	writeTransaction(db, () => {
+		if (!db.prepare("SELECT 1 FROM pragma_table_info('roster_entries') WHERE name = 'name_revision'").get()) {
+			db.exec('ALTER TABLE roster_entries ADD COLUMN name_revision INTEGER NOT NULL DEFAULT 1');
+		}
+	});
+	const columns = 'id, name, name_revision AS nameRevision, display_name AS displayName, account_id AS accountId, username, status';
 	const displayTaken = db.prepare('SELECT 1 FROM roster_entries WHERE class_id = ? AND display_name = ? AND id <> ?');
 
 	function nextDisplayName(classId: number, { name, displayName }: RosterName, id = 0) {
@@ -69,7 +87,7 @@ export function rosterStore(db: DatabaseSync) {
 				.run(classId, person.name, displayName);
 			return true;
 		}
-		return db.prepare('UPDATE roster_entries SET name = ?, display_name = ? WHERE class_id = ? AND id = ?')
+		return db.prepare('UPDATE roster_entries SET name = ?, display_name = ?, name_revision = name_revision + 1 WHERE class_id = ? AND id = ?')
 			.run(person.name, displayName, classId, id).changes > 0;
 	}
 
@@ -111,9 +129,8 @@ export function rosterStore(db: DatabaseSync) {
 				.get(classId, entryId) as RosterRow | undefined;
 			return row && entry(row);
 		},
-		claim(classId: number, token: string, entryId: number, account: Account, expectedTeamId: number) {
-			db.exec('BEGIN IMMEDIATE');
-			try {
+		claim(classId: number, token: string, entryId: number, nameRevision: number, account: Account, expectedTeamId: number) {
+			writeTransaction(db, () => {
 				const current = registration(classId);
 				const target = db.prepare('SELECT team_id AS teamId FROM classes WHERE id = ?').get(classId);
 				if (target?.teamId !== expectedTeamId) throw new HttpError(409, 'Klassen har ändrats. Ladda om sidan.');
@@ -122,19 +139,14 @@ export function rosterStore(db: DatabaseSync) {
 				if (existing) throw new HttpError(409, 'Ditt GitHub-konto har redan ett namn i klassen.');
 				const result = db.prepare(`
 					UPDATE roster_entries SET account_id = ?, username = ?, status = 'claimed'
-					WHERE class_id = ? AND id = ? AND account_id IS NULL
-				`).run(account.id, account.username, classId, entryId);
+					WHERE class_id = ? AND id = ? AND name_revision = ? AND account_id IS NULL
+				`).run(account.id, account.username, classId, entryId, nameRevision);
 				if (!result.changes) throw new HttpError(409, 'Namnet är inte längre tillgängligt. Ladda om sidan.');
 				db.prepare('UPDATE class_registration SET team_locked = 1 WHERE class_id = ?').run(classId);
-				db.exec('COMMIT');
-			} catch (error) {
-				db.exec('ROLLBACK');
-				throw error;
-			}
+			});
 		},
 		linkMember(classId: number, teamId: number, entryId: number, account: Account, sourceEntryId?: number) {
-			db.exec('BEGIN IMMEDIATE');
-			try {
+			writeTransaction(db, () => {
 				if (sourceEntryId !== undefined) {
 					if (entryId === sourceEntryId) throw new HttpError(400, 'Välj ett annat namn i klasslistan.');
 					unlinkMember(classId, sourceEntryId, account.id);
@@ -146,11 +158,7 @@ export function rosterStore(db: DatabaseSync) {
 						AND NOT EXISTS (SELECT 1 FROM roster_entries WHERE class_id = ? AND account_id = ?)
 				`).run(account.id, account.username, classId, entryId, classId, teamId, classId, account.id);
 				if (!updated.changes) throw new HttpError(409, 'Klasslistan har ändrats. Ladda om sidan.');
-				db.exec('COMMIT');
-			} catch (error) {
-				db.exec('ROLLBACK');
-				throw error;
-			}
+			});
 		},
 		unlinkMember,
 		setStatus(classId: number, entryId: number, account: Account, status: EnrollmentStatus) {
@@ -178,14 +186,9 @@ export function rosterStore(db: DatabaseSync) {
 			throw new HttpError(409, 'Klasslistan har ändrats. Ladda om sidan.');
 		},
 		importEntries(classId: number, names: RosterName[]) {
-			db.exec('BEGIN IMMEDIATE');
-			try {
+			writeTransaction(db, () => {
 				for (const name of names) saveEntry(classId, name);
-				db.exec('COMMIT');
-			} catch (error) {
-				db.exec('ROLLBACK');
-				throw error;
-			}
+			});
 		},
 	};
 }

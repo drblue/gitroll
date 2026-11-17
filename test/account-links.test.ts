@@ -110,7 +110,9 @@ test('a teacher can reset an account link when its in-flight enrollment has fini
 	const entry = rosterRow(html, 'Agneta');
 	const student = app.browser();
 	await student.signIn(21, registration);
-	const claim = student.request(registration, { csrf: await student.csrf(registration), entryId: entry.id });
+	const entryId = (await (await student.request(registration)).text()).match(/<option value="([^"]+)">Agneta<\/option>/)?.[1];
+	assert(entryId);
+	const claim = student.request(registration, { csrf: await student.csrf(registration), entryId });
 	await Promise.race([started.promise, claim.then(() => assert.fail('Enrollment completed before the team write'))]);
 
 	const unlink = () => teacher.request(entry.path + '/unlink', { csrf, accountId: '21' });
@@ -123,4 +125,58 @@ test('a teacher can reset an account link when its in-flight enrollment has fini
 	assert.equal((await claim).status, 303);
 	assert.equal((await unlink()).status, 303);
 	assert.deepEqual(members, [21]);
+});
+
+test('the roster reflects current team membership and a stale active row can be retried', async (t) => {
+	let active = true;
+	let reachable = true;
+	let writes = 0;
+	const member = { id: 21, username: 'student-21' };
+	const app = await setup(t, {
+		async listTeamMembers() {
+			if (!reachable) throw new Error('GitHub unavailable');
+			return active ? [member] : [];
+		},
+		async teamMembership() {
+			if (!reachable) throw new Error('GitHub unavailable');
+			return active ? 'active' : 'none';
+		},
+		organizationMembership: async () => 'active',
+		async addTeamMember() {
+			writes++;
+			active = true;
+		},
+	});
+	const teacher = await teacherBrowser(app);
+	const path = await createClass(teacher, 'Webb', '20');
+	const csrf = await teacher.csrf(path);
+	assert.equal((await teacher.request(path + '/roster', { csrf, name: 'Agneta' })).status, 303);
+	const page = async () => (await teacher.request(path)).text();
+	const entry = rosterRow(await page(), 'Agneta');
+	assert.equal((await teacher.request(path + '/account-links/21', { csrf, teamId: '20', entryId: entry.id })).status, 303);
+	assert.match(rosterRow(await page(), 'Agneta').row, /Medlem i klassen/);
+
+	const retry = () => teacher.request(entry.path + '/retry', { csrf, accountId: '21' });
+	reachable = false;
+	const unknown = rosterRow(await page(), 'Agneta').row;
+	assert.match(unknown, /Medlemskapet kunde inte verifieras/);
+	assert.doesNotMatch(unknown, /Medlem i klassen/);
+
+	reachable = true;
+	active = false;
+	const missing = rosterRow(await page(), 'Agneta').row;
+	assert.doesNotMatch(missing, /Medlem i klassen/);
+	assert.match(missing, /Försök slutföra registreringen igen/);
+	assert.equal((await retry()).status, 303);
+	assert.equal(writes, 1);
+
+	assert.equal((await retry()).status, 303);
+	assert.equal(writes, 1);
+	assert.match(rosterRow(await page(), 'Agneta').row, /Medlem i klassen/);
+
+	reachable = false;
+	assert.equal((await retry()).status, 303);
+	assert.equal(writes, 1);
+	reachable = true;
+	assert.match(rosterRow(await page(), 'Agneta').row, /Medlem i klassen/);
 });
