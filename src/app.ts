@@ -2,6 +2,7 @@ import { createServer } from 'node:http';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { readFileSync } from 'node:fs';
 import { classStore, openDatabase } from './database.ts';
+import { assertClassAccess, classAccessStore, createClassAccess } from './class-access.ts';
 import { createEnrollment } from './enrollment.ts';
 import { invitationStore } from './invitations.ts';
 import { rosterStore } from './roster.ts';
@@ -25,7 +26,10 @@ export function createApp(config: AppConfig, options: { github?: GitHub } = {}) 
 	const db = openDatabase(config.databasePath);
 	const classes = classStore(db);
 	const roster = rosterStore(db);
-	const enrollment = createEnrollment(github, classes, roster, invitationStore(db));
+	const invitations = invitationStore(db);
+	const access = classAccessStore(db);
+	const classAccess = createClassAccess(github, classes, roster, invitations, access);
+	const enrollment = createEnrollment(github, classes, roster, invitations, access);
 	const invitationUrl = `https://github.com/orgs/${encodeURIComponent(config.github.organization)}/invitation`;
 	const css = readFileSync(new URL('./style.css', import.meta.url));
 
@@ -59,7 +63,7 @@ export function createApp(config: AppConfig, options: { github?: GitHub } = {}) 
 			if (!config.teacherIds.has(session.account.id)) {
 				throw new HttpError(403, 'Det här GitHub-kontot har inte tillgång till lärarsidan.');
 			}
-			return handleTeacher(request, response, path, session.account.username, session.csrf, classes, github, roster, enrollment);
+			return handleTeacher(request, response, path, session.account.username, session.csrf, classes, github, roster, enrollment, classAccess);
 		}
 		const registrationMatch = /^\/register\/(\d+)\/([A-Za-z0-9_-]{43})$/.exec(path);
 		const studentClass = /^\/classes\/(\d+)$/.exec(path);
@@ -72,12 +76,14 @@ export function createApp(config: AppConfig, options: { github?: GitHub } = {}) 
 			const form = await readForm(request);
 			if (!session || form.get('csrf') !== session.csrf) throw new HttpError(403, 'Formuläret har gått ut. Ladda om sidan.');
 			const { account } = session;
+			assertClassAccess(access, classId, account.id);
 			if (registrationMatch) {
 				const linked = roster.linkedEntry(classId, account.id);
 				if (linked) throw new HttpError(409, 'Ditt GitHub-konto har redan ett namn i klassen.');
 				const membership = await github.teamMembership(current.teamId, account).catch(() => {
 					throw new HttpError(502, 'GitHub kunde inte bekräfta ditt medlemskap just nu. Försök igen.');
 				});
+				assertClassAccess(access, classId, account.id);
 				if (membership === 'active') return redirect(response, `/classes/${classId}`);
 				roster.claim(classId, registrationMatch[2], positiveId(form.get('entryId')), account, current.teamId);
 			} else if (!roster.linkedEntry(classId, account.id)) {
@@ -85,6 +91,7 @@ export function createApp(config: AppConfig, options: { github?: GitHub } = {}) 
 			}
 
 			await enrollment.enroll(current, account);
+			assertClassAccess(access, classId, account.id);
 			return redirect(response, `/classes/${classId}`);
 		}
 
@@ -94,7 +101,9 @@ export function createApp(config: AppConfig, options: { github?: GitHub } = {}) 
 			if (!current) throw new HttpError(404, 'Klassen finns inte.');
 			if (!session) return studentSignIn(response, current.name, path);
 			const { account } = session;
+			assertClassAccess(access, classId, account.id);
 			const membership = await github.teamMembership(current.teamId, account).catch(() => undefined);
+			assertClassAccess(access, classId, account.id);
 			const latest = classes.find(classId);
 			if (!latest || latest.teamId !== current.teamId) throw new HttpError(409, 'Klassen har ändrats. Ladda om sidan.');
 			const linked = roster.linkedEntry(classId, account.id);

@@ -1,6 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { classStore, Assignment, Class } from './database.ts';
 import type { GitHub, Team } from './github.ts';
+import { assertClassAccess, type createClassAccess } from './class-access.ts';
 import type { createEnrollment } from './enrollment.ts';
 import type { rosterStore } from './roster.ts';
 import { accountLinkControls, resetAccountLink, updateAccountLink } from './teacher-account-links.ts';
@@ -55,8 +56,26 @@ function assignmentUrl(form: URLSearchParams): string {
 export async function handleTeacher(
 	request: IncomingMessage, response: ServerResponse, path: string,
 	accountName: string, csrf: string, store: ReturnType<typeof classStore>, github: GitHub, roster: ReturnType<typeof rosterStore>,
-	enrollment: ReturnType<typeof createEnrollment>,
+	enrollment: ReturnType<typeof createEnrollment>, access: ReturnType<typeof createClassAccess>,
 ) {
+	const accessMatch = /^\/teacher\/classes\/(\d+)\/access\/(\d+)$/.exec(path);
+	if (request.method === 'POST' && accessMatch) {
+		const current = store.find(positiveId(accessMatch[1]));
+		if (!current) throw new HttpError(404, 'Klassen finns inte.');
+		const accountId = positiveId(accessMatch[2]);
+		const form = await readForm(request);
+		if (form.get('csrf') !== csrf) throw new HttpError(403, 'Formuläret har gått ut. Ladda om sidan.');
+		if (positiveId(form.get('teamId')) !== current.teamId) throw new HttpError(409, 'Studentteamet har ändrats. Ladda om sidan.');
+		const action = form.get('action');
+		if (action === 'revoke') {
+			await enrollment.runForAccount(accountId, () => access.revoke(current, accountId));
+		} else if (action === 'restore') {
+			await enrollment.runForAccount(accountId, () => access.restoreEligibility(current, accountId));
+		} else {
+			throw new HttpError(400, 'Välj en åtgärd för klassåtkomst.');
+		}
+		return redirect(response, `/teacher/classes/${current.id}`);
+	}
 	const retryMatch = /^\/teacher\/classes\/(\d+)\/roster\/(\d+)\/retry$/.exec(path);
 	if (request.method === 'POST' && retryMatch) {
 		const form = await readForm(request);
@@ -68,6 +87,7 @@ export async function handleTeacher(
 		if (entry.account?.id !== positiveId(form.get('accountId'))) {
 			throw new HttpError(409, 'Kontokopplingen har ändrats. Ladda om sidan.');
 		}
+		assertClassAccess(access, classId, entry.account.id);
 		if (entry.status === 'active') throw new HttpError(409, 'Registreringen är redan slutförd.');
 		await enrollment.enroll(current, entry.account);
 		return redirect(response, `/teacher/classes/${classId}`);
@@ -76,7 +96,7 @@ export async function handleTeacher(
 	if (request.method === 'POST' && accountLinkMatch) {
 		const current = store.find(positiveId(accountLinkMatch[1]));
 		if (!current) throw new HttpError(404, 'Klassen finns inte.');
-		return updateAccountLink(request, response, csrf, github, roster, current, positiveId(accountLinkMatch[2]), enrollment.isPending);
+		return updateAccountLink(request, response, csrf, github, roster, current, positiveId(accountLinkMatch[2]), enrollment.isPending, access);
 	}
 	const resetMatch = /^\/teacher\/classes\/(\d+)\/roster\/(\d+)\/unlink$/.exec(path);
 	if (request.method === 'POST' && resetMatch) {
@@ -121,13 +141,13 @@ export async function handleTeacher(
 		const teacherPath = `/teacher/classes/${current.id}`;
 		const assignments = store.assignments(current.id);
 		const [teams, accountLinks] = await Promise.all([
-			github.listTeams(), accountLinkControls(teacherPath, csrf, github, roster, current),
+			github.listTeams(), accountLinkControls(teacherPath, csrf, github, roster, current, access),
 		]);
 		return page(response, 200, current.name, `
 			<p><a href="/teacher">Alla klasser</a> · <a href="/classes/${current.id}">Öppna klassens elevsida</a></p>
 			<section><h2>Klassinställningar</h2>${classForm(teacherPath, csrf, teams, current)}</section>
 			${teacherRegistration(teacherPath, csrf, current.id, roster.registration(current.id))}
-			${teacherRoster(teacherPath, csrf, roster, current.id, accountLinks.forRow)}
+			${teacherRoster(teacherPath, csrf, roster, current.id, accountLinks.forRow, accountLinks.isRevoked)}
 			${accountLinks.section}
 			<section><h2>Uppgifter</h2>
 				${assignments.length ? assignments.map((item) => `<article>${assignmentForm(teacherPath + '/assignments', csrf, item)}</article>`).join('') : '<p>Klassen har inga uppgifter ännu.</p>'}
