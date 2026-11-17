@@ -57,7 +57,7 @@ export function createApp(config: AppConfig, options: { github?: GitHub } = {}) 
 			if (!config.teacherIds.has(session.account.id)) {
 				throw new HttpError(403, 'Det här GitHub-kontot har inte tillgång till lärarsidan.');
 			}
-			return handleTeacher(request, response, path, session.account.username, session.csrf, classes, github, roster);
+			return handleTeacher(request, response, path, session.account.username, session.csrf, classes, github, roster, enrollment);
 		}
 		const registrationMatch = /^\/register\/(\d+)\/([A-Za-z0-9_-]{43})$/.exec(path);
 		const studentClass = /^\/classes\/(\d+)$/.exec(path);
