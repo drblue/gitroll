@@ -115,7 +115,7 @@ test('concurrent claims leave one linked account per entry and one entry per acc
 	const teacherPage = await (await teacher.request(teacherPath)).text();
 	assert.equal([...teacherPage.matchAll(/student-21/g)].length, 1);
 	assert.equal([...teacherPage.matchAll(/student-22/g)].length, Number(claims[2].status === 303));
-	assert.match(teacherPage, /Namn valt/);
+	assert.match(teacherPage, /Registreringen behöver slutföras/);
 	const newcomer = app.browser();
 	await newcomer.signIn(23, link);
 	const remaining = await (await newcomer.request(link)).text();
