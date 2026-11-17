@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import { createClass, setup, teacherBrowser } from './helpers.ts';
 
-async function runEnrollment(t: TestContext, startsOutside: boolean) {
+async function runEnrollment(t: TestContext, startsOutside: boolean, revokeBeforeAcceptance = false) {
 	const { privateKey } = generateKeyPairSync('rsa', {
 		modulusLength: 2048,
 		privateKeyEncoding: { format: 'pem', type: 'pkcs8' },
@@ -19,6 +19,8 @@ async function runEnrollment(t: TestContext, startsOutside: boolean) {
 	let member = false;
 	let pending = false;
 	let accepted = false;
+	let cancelled = false;
+	let removed = false;
 
 	t.mock.method(globalThis, 'fetch', async (input: Parameters<typeof fetch>[0], options?: RequestInit) => {
 		const url = new URL(String(input));
@@ -43,17 +45,35 @@ async function runEnrollment(t: TestContext, startsOutside: boolean) {
 			return Response.json({ state: 'active', user: student, organization });
 		}
 		if (url.pathname === '/orgs/course-org/invitations') {
-			assert(startsOutside);
 			if (options?.method === 'GET') return Response.json(pending ? [{ id: 77, login: student.login }] : []);
+			assert(startsOutside);
 			assert.equal(options?.method, 'POST');
 			assert.equal(pending, false);
 			assert.deepEqual(JSON.parse(String(options?.body)), { invitee_id: 21, role: 'direct_member', team_ids: [20] });
 			pending = true;
 			return Response.json({ id: 77 }, { status: 201 });
 		}
+		if (url.pathname === '/orgs/course-org/invitations/77/teams') {
+			assert(revokeBeforeAcceptance && pending);
+			assert.equal(options?.method, 'GET');
+			return Response.json([studentTeam]);
+		}
+		if (url.pathname === '/orgs/course-org/invitations/77') {
+			assert(revokeBeforeAcceptance && pending);
+			assert.equal(options?.method, 'DELETE');
+			pending = false;
+			cancelled = true;
+			return new Response(null, { status: 204 });
+		}
 		if (url.pathname === paths.team) return Response.json(studentTeam);
 		if (url.pathname === paths.members) return Response.json(member ? [student] : []);
 		if (url.pathname === paths.team + '/memberships/new-login') {
+			if (options?.method === 'DELETE') {
+				assert(member);
+				member = false;
+				removed = true;
+				return new Response(null, { status: 204 });
+			}
 			assert.equal(options?.method, 'PUT');
 			assert.deepEqual(JSON.parse(String(options?.body)), { role: 'member' });
 			member = true;
@@ -79,9 +99,21 @@ async function runEnrollment(t: TestContext, startsOutside: boolean) {
 	const entryId = roster.match(/<option value="(\d+)">Agneta<\/option>/)?.[1];
 	assert(entryId);
 	assert.equal((await browser.request(link, { csrf: await browser.csrf(link), entryId })).status, 303);
+	async function revoke() {
+		assert.equal((await teacher.request(path + '/access/21', { csrf, teamId: '20', action: 'revoke' })).status, 303);
+		assert.match(await (await teacher.request(path)).text(), /Gitroll har bekräftat/);
+		assert.equal((await browser.request(classPath)).status, 403);
+	}
 	if (startsOutside) {
 		assert(pending);
 		assert.equal(member, false);
+		if (revokeBeforeAcceptance) {
+			await revoke();
+			assert(cancelled);
+			assert(!pending);
+			assert(!removed);
+			return;
+		}
 		const studentCsrf = await browser.csrf(classPath);
 		assert.equal((await browser.request(classPath + '/check', { csrf: studentCsrf })).status, 303);
 		assert.match(await (await browser.request(classPath)).text(), /inbjudan på GitHub/);
@@ -91,6 +123,9 @@ async function runEnrollment(t: TestContext, startsOutside: boolean) {
 	}
 	assert(member);
 	assert.match(await (await browser.request(classPath)).text(), /Uppgifter i Classroom 50/);
+	await revoke();
+	assert(removed);
+	assert(!member);
 }
 
 test('the GitHub integration uses the renamed login to add a regular member to the verified student team', async (t) => {
@@ -99,4 +134,8 @@ test('the GitHub integration uses the renamed login to add a regular member to t
 
 test('the GitHub App invites the numeric account ID as a regular member with only the selected student team', async (t) => {
 	await runEnrollment(t, true);
+});
+
+test('the GitHub App checks attached teams and handles a successful invitation cancellation with no response body', async (t) => {
+	await runEnrollment(t, true, true);
 });

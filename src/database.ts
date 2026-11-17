@@ -43,9 +43,10 @@ export function classStore(db: DatabaseSync) {
 						team_id = ? OR (
 							NOT EXISTS (SELECT 1 FROM class_registration WHERE class_id = ? AND team_locked = 1)
 							AND NOT EXISTS (SELECT 1 FROM roster_entries WHERE class_id = ? AND account_id IS NOT NULL)
+							AND NOT EXISTS (SELECT 1 FROM class_access_revocations WHERE class_id = ?)
 						)
 					)
-				`).run(name, teamId, id, teamId, id, id);
+				`).run(name, teamId, id, teamId, id, id, id);
 				if (!updated.changes) throw new HttpError(409, 'Studentteamet kan inte bytas när en registrering har påbörjats.');
 				return id;
 			}

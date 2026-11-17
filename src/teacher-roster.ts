@@ -2,6 +2,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { rosterCsv, rosterName } from './csv.ts';
 import { csrfInput, escapeHtml as h, HttpError, positiveId, readForm, readMultipartForm, redirect } from './http.ts';
 import { assertEnrollmentIdle, type EnrollmentPending } from './teacher-account-links.ts';
+import type { Account } from './github.ts';
 import type { EnrollmentStatus, Registration, RosterEntry, rosterStore } from './roster.ts';
 
 const labels: Record<EnrollmentStatus, string> = {
@@ -25,13 +26,13 @@ export function teacherRegistration(path: string, csrf: string, classId: number,
 }
 
 export function teacherRoster(
-	path: string, csrf: string, store: ReturnType<typeof rosterStore>, classId: number, accountLinks: (entry: RosterEntry) => string,
+	path: string, csrf: string, store: ReturnType<typeof rosterStore>, classId: number, accountLinks: (entry: RosterEntry) => string, isRevoked: (account: Account) => boolean,
 ) {
 	const rosterPath = path + '/roster';
 	return `<section><h2>Klasslista</h2>
 		${store.entries(classId).map((item) => `<article>
-			<p>${item.account ? h(item.account.username) + ' · ' : ''}${item.status ? labels[item.status] : 'Oregistrerad'}</p>
-			${item.account && item.status !== 'active' ? `<form method="post" action="${h(rosterPath)}/${item.id}/retry">
+			<p>${item.account ? h(item.account.username) + ' · ' : ''}${item.account && isRevoked(item.account) ? 'Återkallad åtkomst' : item.status ? labels[item.status] : 'Oregistrerad'}</p>
+			${item.account && !isRevoked(item.account) && item.status !== 'active' ? `<form method="post" action="${h(rosterPath)}/${item.id}/retry">
 				${csrfInput(csrf)}
 				<input type="hidden" name="accountId" value="${item.account.id}">
 				<button class="secondary">Försök slutföra registreringen igen</button>

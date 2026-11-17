@@ -13,6 +13,9 @@ export type GitHub = {
 	pendingOrganizationInvitation(account: Account): Promise<{ id: number } | undefined>;
 	createOrganizationInvitation(teamId: number, account: Account): Promise<{ id: number }>;
 	addTeamMember(teamId: number, account: Account): Promise<void>;
+	invitationTeams(id: number): Promise<number[]>;
+	cancelOrganizationInvitation(id: number): Promise<void>;
+	removeTeamMember(teamId: number, account: Account): Promise<void>;
 };
 
 export type GitHubConfig = {
@@ -83,7 +86,7 @@ export function createGitHub(config: GitHubConfig, origin: string): GitHub {
 			signal: AbortSignal.timeout(10_000),
 		});
 		if (!response.ok) throw new GitHubError(`GitHub request failed (${response.status})`, response.status);
-		return response.json();
+		return response.status === 204 ? undefined : response.json();
 	}
 
 	async function refreshInstallation() {
@@ -220,6 +223,26 @@ export function createGitHub(config: GitHubConfig, origin: string): GitHub {
 			}));
 			if (!validId(id)) throw new GitHubError('GitHub did not confirm the invitation ID');
 			return { id };
+		},
+		async invitationTeams(id) {
+			const { token } = await installation();
+			const teamIds: number[] = [];
+			for await (const item of pages(`/orgs/${org}/invitations/${id}/teams`, token)) {
+				const { id: teamId } = object(item);
+				if (!validId(teamId)) throw new GitHubError('Unexpected GitHub invitation team');
+				teamIds.push(teamId);
+			}
+			return teamIds;
+		},
+		async cancelOrganizationInvitation(id) {
+			const { token } = await installation();
+			await api(`/orgs/${org}/invitations/${id}`, token, 'DELETE');
+		},
+		async removeTeamMember(teamId, account) {
+			const auth = await installation();
+			const path = await studentTeamPath(teamId, auth);
+			const current = await accountById(account.id, auth.token);
+			await api(`${path}/memberships/${encodeURIComponent(current.username)}`, auth.token, 'DELETE');
 		},
 		async addTeamMember(teamId, account) {
 			const auth = await installation();

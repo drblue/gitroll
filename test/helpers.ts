@@ -40,6 +40,9 @@ export async function setup(t: TestContext, override: Partial<GitHub> | { privat
 			pendingOrganizationInvitation: async () => undefined,
 			createOrganizationInvitation: async () => { throw new Error('Unexpected GitHub invitation write'); },
 			addTeamMember: async () => { throw new Error('Unexpected GitHub team write'); },
+			invitationTeams: async () => { throw new Error('Unexpected GitHub invitation lookup'); },
+			cancelOrganizationInvitation: async () => { throw new Error('Unexpected GitHub invitation cancellation'); },
+			removeTeamMember: async () => { throw new Error('Unexpected GitHub team removal'); },
 			...override,
 		},
 	});
