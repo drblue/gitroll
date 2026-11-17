@@ -7,7 +7,7 @@ import type { TestContext } from 'node:test';
 import { createApp } from '../src/app.ts';
 import type { GitHub } from '../src/github.ts';
 
-export async function setup(t: TestContext, override: Partial<GitHub> = {}) {
+export async function setup(t: TestContext, override: Partial<GitHub> | { privateKey: string } = {}) {
 	const folder = await mkdtemp(join(tmpdir(), 'gitroll-test-'));
 	const app = createApp({
 		databasePath: join(folder, 'test.sqlite'),
@@ -19,9 +19,9 @@ export async function setup(t: TestContext, override: Partial<GitHub> = {}) {
 			installationId: '2',
 			clientId: 'client',
 			clientSecret: 'secret',
-			privateKey: '',
+			privateKey: 'privateKey' in override ? override.privateKey : '',
 		},
-	}, {
+	}, 'privateKey' in override ? {} : {
 		github: {
 			signInUrl: (state) => `https://github.example/login?state=${state}`,
 			identify: async (code) => ({
@@ -35,6 +35,8 @@ export async function setup(t: TestContext, override: Partial<GitHub> = {}) {
 				if (account.id === 11) return 'pending';
 				return 'none';
 			},
+			organizationMembership: async () => 'none',
+			addTeamMember: async () => { throw new Error('Unexpected GitHub team write'); },
 			...override,
 		},
 	});
@@ -50,12 +52,12 @@ export async function setup(t: TestContext, override: Partial<GitHub> = {}) {
 
 	function browser() {
 		let cookie = '';
-		async function request(path: string, fields?: Record<string, string>) {
+		async function request(path: string, fields?: Record<string, string> | FormData) {
 			const response = await fetch(new URL(path, base), {
 				redirect: 'manual',
 				method: fields ? 'POST' : 'GET',
 				headers: { cookie },
-				body: fields && new URLSearchParams(fields),
+				body: fields instanceof FormData ? fields : fields && new URLSearchParams(fields),
 			});
 			const setCookies = response.headers.getSetCookie();
 			for (const setCookie of setCookies) {
