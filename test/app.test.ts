@@ -5,7 +5,11 @@ import { createClass, setup, teacherBrowser } from './helpers.ts';
 test('only an approved numeric GitHub account can use teacher controls', async (t) => {
 	const app = await setup(t);
 	const guest = app.browser();
-	assert.equal((await guest.request('/teacher')).status, 401);
+	const signIn = await guest.request('/teacher');
+	assert.equal(signIn.status, 401);
+	const signInPage = await signIn.text();
+	assert.match(signInPage, /<html lang="en">/);
+	assert.match(signInPage, /Sign in with GitHub/);
 	assert.equal((await guest.request('/teacher/classes', { name: 'Design', teamId: '20' })).status, 401);
 
 	const unapproved = app.browser();
@@ -32,40 +36,40 @@ test('a teacher can manage separate classes and assignment lists', async (t) => 
 	const front = await createClass(teacher, 'Webb', '20');
 	const back = await createClass(teacher, 'System', '30');
 	assert.notEqual(front, back);
-	assert.equal((await teacher.request(front, { csrf, name: 'Webbteknik', teamId: '20' })).status, 303);
+	assert.equal((await teacher.request(front, { csrf, name: 'Web development', teamId: '20' })).status, 303);
 
 	assert.equal((await teacher.request(front + '/assignments', {
-		csrf, title: 'Första uppgiften', url: 'https://classroom50.example/first',
+		csrf, title: 'First assignment', url: 'https://classroom50.example/first',
 	})).status, 303);
 	assert.equal((await teacher.request(front + '/assignments', {
-		csrf, title: 'Andra uppgiften', url: 'https://classroom50.example/second',
+		csrf, title: 'Second assignment', url: 'https://classroom50.example/second',
 	})).status, 303);
 	assert.equal((await teacher.request(front + '/assignments', {
-		csrf, title: 'Ogiltig länk', url: 'javascript:alert(1)',
+		csrf, title: 'Invalid link', url: 'javascript:alert(1)',
 	})).status, 400);
 
 	const frontPage = await (await teacher.request(front)).text();
-	assert.match(frontPage, /Webbteknik/);
-	assert.match(frontPage, /Första uppgiften/);
-	assert.match(frontPage, /Andra uppgiften/);
+	assert.match(frontPage, /Web development/);
+	assert.match(frontPage, /First assignment/);
+	assert.match(frontPage, /Second assignment/);
 	const backPage = await (await teacher.request(back)).text();
 	assert.match(backPage, /System/);
-	assert.doesNotMatch(backPage, /Webbteknik|Första uppgiften|Andra uppgiften/);
+	assert.doesNotMatch(backPage, /Web development|First assignment|Second assignment/);
 
 	const editPath = frontPage.match(/action="([^"]*\/assignments\/\d+)"/)?.[1];
 	assert(editPath);
 	const crossover = editPath.replace(front, back);
 	assert.equal((await teacher.request(crossover, {
-		csrf, title: 'Påverkad uppgift', url: 'https://classroom50.example/changed',
+		csrf, title: 'Affected assignment', url: 'https://classroom50.example/changed',
 	})).status, 404);
 	assert.equal((await teacher.request(editPath, {
-		csrf, title: 'Uppdaterad uppgift', url: 'https://classroom50.example/updated',
+		csrf, title: 'Updated assignment', url: 'https://classroom50.example/updated',
 	})).status, 303);
 	const edited = await (await teacher.request(front)).text();
-	assert.match(edited, /Uppdaterad uppgift/);
+	assert.match(edited, /Updated assignment/);
 	assert.match(edited, /https:\/\/classroom50\.example\/updated/);
 	assert.equal((await teacher.request(editPath + '/delete', { csrf })).status, 303);
-	assert.doesNotMatch(await (await teacher.request(front)).text(), /Uppdaterad uppgift/);
+	assert.doesNotMatch(await (await teacher.request(front)).text(), /Updated assignment/);
 });
 
 test('only an active member of the selected student team can open its assignments', async (t) => {
@@ -82,10 +86,10 @@ test('only an active member of the selected student team can open its assignment
 	const back = await createClass(teacher, 'System', '30');
 	const csrf = await teacher.csrf('/teacher');
 	assert.equal((await teacher.request(front + '/assignments', {
-		csrf, title: 'Webbprojekt', url: 'https://classroom50.example/frontend',
+		csrf, title: 'Web project', url: 'https://classroom50.example/frontend',
 	})).status, 303);
 	assert.equal((await teacher.request(back + '/assignments', {
-		csrf, title: 'Systemprojekt', url: 'https://classroom50.example/backend',
+		csrf, title: 'Systems project', url: 'https://classroom50.example/backend',
 	})).status, 303);
 	const frontStudent = front.replace('/teacher', '');
 	const backStudent = back.replace('/teacher', '');
@@ -93,23 +97,23 @@ test('only an active member of the selected student team can open its assignment
 	const member = app.browser();
 	const guest = await member.request(frontStudent);
 	assert.equal(guest.status, 401);
-	assert.doesNotMatch(await guest.text(), /Webbprojekt|classroom50\.example/);
+	assert.doesNotMatch(await guest.text(), /Web project|classroom50\.example/);
 	await member.signIn(10, frontStudent);
 	const assignments = await member.request(frontStudent);
 	assert.equal(assignments.status, 200);
 	const list = await assignments.text();
-	assert.match(list, /href="https:\/\/classroom50\.example\/frontend">Webbprojekt<\/a>/);
-	assert.doesNotMatch(list, /Systemprojekt/);
+	assert.match(list, /href="https:\/\/classroom50\.example\/frontend">Web project<\/a>/);
+	assert.doesNotMatch(list, /Systems project/);
 
 	const otherClass = await member.request(backStudent);
 	assert.equal(otherClass.status, 403);
-	assert.doesNotMatch(await otherClass.text(), /Systemprojekt|classroom50\.example/);
+	assert.doesNotMatch(await otherClass.text(), /Systems project|classroom50\.example/);
 
 	for (const [id, status] of [[11, 403], [12, 403], [13, 502]]) {
 		const student = app.browser();
 		await student.signIn(id, frontStudent);
 		const denied = await student.request(frontStudent);
 		assert.equal(denied.status, status);
-		assert.doesNotMatch(await denied.text(), /Webbprojekt|classroom50\.example/);
+		assert.doesNotMatch(await denied.text(), /Web project|classroom50\.example/);
 	}
 });

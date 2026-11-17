@@ -69,7 +69,7 @@ export function rosterStore(db: DatabaseSync) {
 
 	function nextDisplayName(classId: number, { name, displayName }: RosterName, id = 0) {
 		if (displayName) {
-			if (displayTaken.get(classId, displayName, id)) throw new HttpError(409, 'Visningsnamnet används redan i klassen.');
+			if (displayTaken.get(classId, displayName, id)) throw new HttpError(409, 'That display name is already in use in this class.');
 			return displayName;
 		}
 		let candidate = name;
@@ -106,7 +106,7 @@ export function rosterStore(db: DatabaseSync) {
 			UPDATE roster_entries SET account_id = NULL, username = NULL, status = NULL
 			WHERE class_id = ? AND id = ? AND account_id = ?
 		`).run(classId, entryId, accountId);
-		if (!updated.changes) throw new HttpError(409, 'Kontokopplingen har ändrats. Ladda om sidan.');
+		if (!updated.changes) throw new HttpError(409, 'The account link has changed. Reload the page.');
 	}
 
 	return {
@@ -133,22 +133,22 @@ export function rosterStore(db: DatabaseSync) {
 			writeTransaction(db, () => {
 				const current = registration(classId);
 				const target = db.prepare('SELECT team_id AS teamId FROM classes WHERE id = ?').get(classId);
-				if (target?.teamId !== expectedTeamId) throw new HttpError(409, 'Klassen har ändrats. Ladda om sidan.');
-				if (!current.open || current.token !== token) throw new HttpError(403, 'Registreringen är stängd eller länken har bytts ut.');
+				if (target?.teamId !== expectedTeamId) throw new HttpError(409, 'The class has changed. Reload the page.');
+				if (!current.open || current.token !== token) throw new HttpError(403, 'Registration is closed or the link has been replaced.');
 				const existing = db.prepare('SELECT id FROM roster_entries WHERE class_id = ? AND account_id = ?').get(classId, account.id);
-				if (existing) throw new HttpError(409, 'Ditt GitHub-konto har redan ett namn i klassen.');
+				if (existing) throw new HttpError(409, 'Your GitHub account is already linked to a name in this class.');
 				const result = db.prepare(`
 					UPDATE roster_entries SET account_id = ?, username = ?, status = 'claimed'
 					WHERE class_id = ? AND id = ? AND name_revision = ? AND account_id IS NULL
 				`).run(account.id, account.username, classId, entryId, nameRevision);
-				if (!result.changes) throw new HttpError(409, 'Namnet är inte längre tillgängligt. Ladda om sidan.');
+				if (!result.changes) throw new HttpError(409, 'That name is no longer available. Reload the page.');
 				db.prepare('UPDATE class_registration SET team_locked = 1 WHERE class_id = ?').run(classId);
 			});
 		},
 		linkMember(classId: number, teamId: number, entryId: number, account: Account, sourceEntryId?: number) {
 			writeTransaction(db, () => {
 				if (sourceEntryId !== undefined) {
-					if (entryId === sourceEntryId) throw new HttpError(400, 'Välj ett annat namn i klasslistan.');
+					if (entryId === sourceEntryId) throw new HttpError(400, 'Select another name from the class roster.');
 					unlinkMember(classId, sourceEntryId, account.id);
 				}
 				const updated = db.prepare(`
@@ -157,7 +157,7 @@ export function rosterStore(db: DatabaseSync) {
 						AND EXISTS (SELECT 1 FROM classes WHERE id = ? AND team_id = ?)
 						AND NOT EXISTS (SELECT 1 FROM roster_entries WHERE class_id = ? AND account_id = ?)
 				`).run(account.id, account.username, classId, entryId, classId, teamId, classId, account.id);
-				if (!updated.changes) throw new HttpError(409, 'Klasslistan har ändrats. Ladda om sidan.');
+				if (!updated.changes) throw new HttpError(409, 'The roster has changed. Reload the page.');
 			});
 		},
 		unlinkMember,
@@ -181,9 +181,9 @@ export function rosterStore(db: DatabaseSync) {
 				.run(classId, id, expectedAccountId);
 			if (updated.changes) return;
 			if (!db.prepare('SELECT 1 FROM roster_entries WHERE class_id = ? AND id = ?').get(classId, id)) {
-				throw new HttpError(404, 'Namnet finns inte i den här klassen.');
+				throw new HttpError(404, 'This name was not found on the class roster.');
 			}
-			throw new HttpError(409, 'Klasslistan har ändrats. Ladda om sidan.');
+			throw new HttpError(409, 'The roster has changed. Reload the page.');
 		},
 		importEntries(classId: number, names: RosterName[]) {
 			writeTransaction(db, () => {

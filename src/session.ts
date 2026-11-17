@@ -69,7 +69,7 @@ export function createSessions(origin: string, github: GitHub) {
 		const attempt = attempts.get(key);
 		const code = query.get('code');
 		if (!code || !attempt || attempt.expires < Date.now() || attempt.state !== query.get('state')) {
-			throw new HttpError(400, 'Inloggningen gick inte att verifiera. Försök igen.');
+			throw new HttpError(400, 'We could not verify your sign-in. Try again.');
 		}
 		attempts.delete(key);
 		setCookie(response, 'gitroll_oauth', '', 0);
@@ -77,7 +77,7 @@ export function createSessions(origin: string, github: GitHub) {
 		try {
 			account = await github.identify(code, attempt.verifier);
 		} catch {
-			throw new HttpError(502, 'Inloggningen hos GitHub kunde inte slutföras. Försök igen.');
+			throw new HttpError(502, 'We could not complete GitHub sign-in. Try again.');
 		}
 		sessions.delete(cookie(request, 'gitroll_session'));
 		const id = token();

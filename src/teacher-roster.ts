@@ -6,29 +6,29 @@ import type { Account } from './github.ts';
 import type { EnrollmentStatus, Registration, RosterEntry, rosterStore } from './roster.ts';
 
 const labels: Record<EnrollmentStatus, string> = {
-	claimed: 'Namn valt',
-	pending: 'Väntar på att GitHub-inbjudan accepteras',
-	active: 'Medlem i klassen',
-	failed: 'Registreringen behöver slutföras',
+	claimed: 'Name selected',
+	pending: 'GitHub invitation pending',
+	active: 'Class member',
+	failed: 'Registration incomplete',
 };
 
 function rosterLabel(item: RosterEntry, revoked: boolean, active: boolean | undefined) {
-	if (!item.account) return 'Oregistrerad';
-	if (revoked) return 'Återkallad åtkomst';
-	if (active === undefined) return 'Medlemskapet kunde inte verifieras';
+	if (!item.account) return 'Not registered';
+	if (revoked) return 'Access revoked';
+	if (active === undefined) return 'Membership could not be verified';
 	if (active) return labels.active;
 	return labels[item.status === 'active' ? 'failed' : item.status ?? 'claimed'];
 }
 
 export function teacherRegistration(path: string, csrf: string, classId: number, registration: Registration) {
 	const registrationPath = `/register/${classId}/${registration.token}`;
-	return `<section><h2>Registrering</h2>
-		<p>Registreringen är ${registration.open ? 'öppen' : 'stängd'}.</p>
-		<p><a href="${registrationPath}">Klassens registreringslänk</a></p>
+	return `<section><h2>Registration</h2>
+		<p>Registration is ${registration.open ? 'open' : 'closed'}.</p>
+		<p><a href="${registrationPath}">Class registration link</a></p>
 		<form method="post" action="${h(path)}/registration">
 			${csrfInput(csrf)}
-			<button name="action" value="${registration.open ? 'close' : 'open'}">${registration.open ? 'Stäng registrering' : 'Öppna registrering'}</button>
-			<button class="secondary" name="action" value="rotate">Byt registreringslänk</button>
+			<button name="action" value="${registration.open ? 'close' : 'open'}">${registration.open ? 'Close registration' : 'Open registration'}</button>
+			<button class="secondary" name="action" value="rotate">Replace registration link</button>
 		</form>
 	</section>`;
 }
@@ -42,7 +42,7 @@ export function teacherRoster(
 	},
 ) {
 	const rosterPath = path + '/roster';
-	return `<section><h2>Klasslista</h2>
+	return `<section><h2>Class roster</h2>
 		${store.entries(classId).map((item) => {
 			const revoked = !!item.account && accountLinks.isRevoked(item.account);
 			const active = item.account ? accountLinks.activeAccounts?.has(item.account.id) : undefined;
@@ -51,35 +51,35 @@ export function teacherRoster(
 			${item.account && !revoked && !active ? `<form method="post" action="${h(rosterPath)}/${item.id}/retry">
 				${csrfInput(csrf)}
 				<input type="hidden" name="accountId" value="${item.account.id}">
-				<button class="secondary">Försök slutföra registreringen igen</button>
+				<button class="secondary">Retry registration</button>
 			</form>` : ''}
 			<form method="post" action="${h(rosterPath)}/${item.id}">
 				${csrfInput(csrf)}
-				<label>Namn<input name="name" required maxlength="120" value="${h(item.name)}"></label>
-				<label>Visningsnamn<input name="displayName" maxlength="120" value="${h(item.displayName)}"></label>
-				<button>Spara namn</button>
+				<label>Name<input name="name" required maxlength="120" value="${h(item.name)}"></label>
+				<label>Display name<input name="displayName" maxlength="120" value="${h(item.displayName)}"></label>
+				<button>Save name</button>
 			</form>
 			${accountLinks.forRow(item)}
 			<form method="post" action="${h(rosterPath)}/${item.id}/delete">
 				${csrfInput(csrf)}
 				<input type="hidden" name="accountId" value="${item.account?.id ?? ''}">
-				<button class="secondary">Ta bort från klasslistan</button>
+				<button class="secondary">Remove from roster</button>
 			</form>
 		</article>`;
 		}).join('')}
-		<h3>Lägg till namn</h3>
+		<h3>Add name</h3>
 		<form method="post" action="${h(rosterPath)}">
 			${csrfInput(csrf)}
-			<label>Namn<input name="name" required maxlength="120"></label>
-			<label>Visningsnamn (valfritt)<input name="displayName" maxlength="120"></label>
-			<button>Lägg till namn</button>
+			<label>Name<input name="name" required maxlength="120"></label>
+			<label>Display name (optional)<input name="displayName" maxlength="120"></label>
+			<button>Add name</button>
 		</form>
-		<h3>Importera namn</h3>
+		<h3>Import names</h3>
 		<form method="post" action="${h(rosterPath)}/import" enctype="multipart/form-data">
 			${csrfInput(csrf)}
-			<p>Ange ett namn per rad. Du kan lägga till ett särskilt visningsnamn i den andra kolumnen.</p>
-			<label>CSV-fil<input name="file" type="file" accept=".csv,text/csv" required></label>
-			<button>Importera</button>
+			<p>Enter one name per row. Use the second column for an optional display name.</p>
+			<label>CSV file<input name="file" type="file" accept=".csv,text/csv" required></label>
+			<button>Import</button>
 		</form>
 	</section>`;
 }
@@ -92,7 +92,7 @@ export async function updateRoster(
 	const form = id === 'import' ? await readMultipartForm(request, csrf) : await readForm(request, csrf);
 	if (id === 'import') {
 		const file = form.get('file');
-		if (!(file instanceof File) || !file.size) throw new HttpError(400, 'Välj en CSV-fil.');
+		if (!(file instanceof File) || !file.size) throw new HttpError(400, 'Choose a CSV file.');
 		store.importEntries(classId, rosterCsv(await file.text()));
 	} else {
 		const entryId = id ? positiveId(id) : undefined;
@@ -102,7 +102,7 @@ export async function updateRoster(
 			if (accountId !== null) assertEnrollmentIdle(isPending, classId, accountId);
 			store.removeEntry(classId, entryId, accountId);
 		} else if (!store.saveEntry(classId, rosterName(String(form.get('name') ?? ''), String(form.get('displayName') ?? '')), entryId)) {
-			throw new HttpError(404, 'Namnet finns inte i den här klassen.');
+			throw new HttpError(404, 'This name was not found on the class roster.');
 		}
 	}
 	return redirect(response, teacherPath);

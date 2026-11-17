@@ -12,7 +12,7 @@ async function openClass(teacher: Teacher, teamId: number) {
 	assert.equal((await teacher.request(teacherPath + '/roster', { csrf, name: 'Agneta' })).status, 303);
 	assert.equal((await teacher.request(teacherPath + '/registration', { csrf, action: 'open' })).status, 303);
 	assert.equal((await teacher.request(teacherPath + '/assignments', {
-		csrf, title: 'Webbprojekt ' + teamId, url: 'https://classroom50.example/projekt/' + teamId,
+		csrf, title: 'Web project ' + teamId, url: 'https://classroom50.example/projekt/' + teamId,
 	})).status, 303);
 	const html = await (await teacher.request(teacherPath)).text();
 	const link = html.match(/href="(\/register\/\d+\/[\w-]+)"/)?.[1];
@@ -53,13 +53,13 @@ test('revoking one class preserves other classes and blocks name selection acros
 	await student.signIn(21, current.link);
 	const claim = await selection(student, current.link);
 	assert.equal((await student.request(current.link, claim)).status, 303);
-	assert.match(await (await student.request(current.studentPath)).text(), /Webbprojekt 20/);
+	assert.match(await (await student.request(current.studentPath)).text(), /Web project 20/);
 
 	assert.equal((await current.access('revoke')).status, 303);
 	assert.deepEqual([...teams], [30]);
 	assert.equal((await student.request(current.studentPath + '/check', { csrf: claim.csrf })).status, 403);
 	const teacherPage = await (await teacher.request(current.teacherPath)).text();
-	assert.match(teacherPage, /Återkallad åtkomst/);
+	assert.match(teacherPage, /Access revoked/);
 	assert.match(teacherPage, /student-21/);
 	const reset = teacherPage.match(/action="([^"]*\/roster\/\d+\/unlink)"/)?.[1];
 	assert(reset);
@@ -67,13 +67,13 @@ test('revoking one class preserves other classes and blocks name selection acros
 	assert.equal((await student.request(current.link, claim)).status, 403);
 	const blocked = await student.request(current.link);
 	assert.equal(blocked.status, 403);
-	assert.doesNotMatch(await blocked.text(), /Agneta|Webbprojekt/);
-	assert.match(await (await student.request(other.studentPath)).text(), /Webbprojekt 30/);
+	assert.doesNotMatch(await blocked.text(), /Agneta|Web project/);
+	assert.match(await (await student.request(other.studentPath)).text(), /Web project 30/);
 
 	assert.equal((await current.access('restore')).status, 303);
 	assert.deepEqual([...teams], [30]);
 	assert.equal((await student.request(current.link, claim)).status, 303);
-	assert.match(await (await student.request(current.studentPath)).text(), /Webbprojekt 20/);
+	assert.match(await (await student.request(current.studentPath)).text(), /Web project 20/);
 	assert.equal(additions, 2);
 });
 
@@ -124,12 +124,12 @@ for (const mode of ['exclusive', 'other linked class', 'other attached team', 'e
 		const claim = await selection(student, current.link);
 		assert.equal((await student.request(current.link, claim)).status, 303);
 		const before = await (await teacher.request(current.teacherPath)).text();
-		assert.match(before, /access\/21"[^]*?Återkalla åtkomst/);
+		assert.match(before, /access\/21"[^]*?Revoke access/);
 
 		if (mode === 'other linked class') {
 			const other = await openClass(teacher, 30);
 			assert.equal((await student.request(other.link, await selection(student, other.link))).status, 303);
-			assert.match(await (await student.request(other.studentPath)).text(), /Kontrollera igen/);
+			assert.match(await (await student.request(other.studentPath)).text(), /Check again/);
 		}
 		if (mode === 'accepted before revocation') {
 			pending = false;
@@ -143,27 +143,27 @@ for (const mode of ['exclusive', 'other linked class', 'other attached team', 'e
 			assert.deepEqual(cancellations, []);
 			assert.deepEqual(removals, []);
 			assert(pending);
-			assert.match(summary, /Ta bort klassens studentteam från den väntande inbjudan i GitHub/);
-			assert.doesNotMatch(summary, /Gitroll har bekräftat/);
+			assert.match(summary, /Remove the class’s student team from the pending invitation on GitHub/);
+			assert.doesNotMatch(summary, /Gitroll verified/);
 			// If the student accepts the preserved invitation, Gitroll still denies access.
 			pending = false;
 			active = true;
 			const blocked = await student.request(current.studentPath);
 			assert.equal(blocked.status, 403);
-			assert.doesNotMatch(await blocked.text(), /Webbprojekt/);
+			assert.doesNotMatch(await blocked.text(), /Web project/);
 			assert.equal((await current.access('revoke')).status, 303);
 			assert.deepEqual(removals, [20]);
 		} else if (mode === 'cannot confirm cancellation') {
 			assert.deepEqual(cancellations, [80]);
 			assert(pending);
-			assert.match(summary, /Gitroll kunde inte bekräfta att åtkomsten i GitHub har tagits bort/);
-			assert.doesNotMatch(summary, /Gitroll har bekräftat/);
+			assert.match(summary, /Gitroll could not verify that access was removed on GitHub/);
+			assert.doesNotMatch(summary, /Gitroll verified/);
 		} else {
 			assert.equal(pending, mode === 'external unrelated');
 			assert.deepEqual(cancellations, mode === 'exclusive' || mode === 'accepted during cancellation' ? [80] : []);
 			assert.deepEqual(removals, mode === 'accepted before revocation' || mode === 'accepted during cancellation' ? [20] : []);
 			assert(!active);
-			assert.match(summary, /Gitroll har bekräftat/);
+			assert.match(summary, /Gitroll verified/);
 		}
 	});
 }
@@ -183,21 +183,21 @@ test('a teacher can revoke an unlinked student and can retry a GitHub removal th
 	const current = await openClass(teacher, 20);
 	const student = app.browser();
 	await student.signIn(21, current.studentPath);
-	assert.match(await (await student.request(current.studentPath)).text(), /Webbprojekt 20/);
+	assert.match(await (await student.request(current.studentPath)).text(), /Web project 20/);
 	const before = await (await teacher.request(current.teacherPath)).text();
-	assert.match(before, /access\/21"[^]*?Återkalla åtkomst/);
+	assert.match(before, /access\/21"[^]*?Revoke access/);
 
 	assert.equal((await current.access('revoke')).status, 303);
 	assert(active);
 	assert.equal((await student.request(current.studentPath)).status, 403);
 	const unverified = await (await teacher.request(current.teacherPath)).text();
-	assert.match(unverified, /Gitroll kunde inte bekräfta att åtkomsten i GitHub har tagits bort/);
-	assert.doesNotMatch(unverified, /Gitroll har bekräftat/);
+	assert.match(unverified, /Gitroll could not verify that access was removed on GitHub/);
+	assert.doesNotMatch(unverified, /Gitroll verified/);
 
 	canRemove = true;
 	assert.equal((await current.access('revoke')).status, 303);
 	assert(!active);
-	assert.match(await (await teacher.request(current.teacherPath)).text(), /Gitroll har bekräftat/);
+	assert.match(await (await teacher.request(current.teacherPath)).text(), /Gitroll verified/);
 });
 
 test('revocation leaves the account outside the team when enrollment was already writing to GitHub', async (t) => {
@@ -272,19 +272,19 @@ test('a teacher can find and revoke pending class access after unlinking or dele
 	assert.equal((await teacher.request(unlink, { csrf: current.csrf, accountId: '21' })).status, 303);
 	assert.equal((await teacher.request(remove, { csrf: other.csrf, accountId: '21' })).status, 303);
 	assert(pending);
-	assert.match(await teacherPage(current), /Väntande GitHub-inbjudningar utan namn i klasslistan[^]*student-21[^]*access\/21"/);
-	assert.match(await teacherPage(other), /Väntande GitHub-inbjudningar utan namn i klasslistan[^]*student-21[^]*access\/21"/);
+	assert.match(await teacherPage(current), /Pending GitHub invitations without a roster link[^]*student-21[^]*access\/21"/);
+	assert.match(await teacherPage(other), /Pending GitHub invitations without a roster link[^]*student-21[^]*access\/21"/);
 
 	assert.equal((await current.access('revoke')).status, 303);
 	assert.deepEqual(cancelled, []);
-	assert.match(await teacherPage(current), /Ta bort klassens studentteam från den väntande inbjudan i GitHub/);
+	assert.match(await teacherPage(current), /Remove the class’s student team from the pending invitation on GitHub/);
 	assert.equal((await student.request(current.link)).status, 403);
 	assert.equal((await other.access('revoke')).status, 303);
-	assert.match(await teacherPage(other), /Gitroll har bekräftat/);
+	assert.match(await teacherPage(other), /Gitroll verified/);
 	assert.deepEqual(cancelled, []);
 
 	assert.equal((await current.access('revoke')).status, 303);
 	assert.deepEqual(cancelled, [80]);
 	assert(!pending);
-	assert.match(await teacherPage(current), /Gitroll har bekräftat/);
+	assert.match(await teacherPage(current), /Gitroll verified/);
 });

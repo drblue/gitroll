@@ -36,7 +36,7 @@ export function classStore(db: DatabaseSync) {
 		},
 		save(name: string, teamId: number, id?: number): number {
 			const owner = db.prepare('SELECT id FROM classes WHERE team_id = ?').get(teamId);
-			if (owner && owner.id !== id) throw new HttpError(409, 'Teamet används redan av en annan klass.');
+			if (owner && owner.id !== id) throw new HttpError(409, 'Another class already uses this team.');
 			if (id !== undefined) {
 				const updated = db.prepare(`
 					UPDATE classes SET name = ?, team_id = ? WHERE id = ? AND (
@@ -47,7 +47,7 @@ export function classStore(db: DatabaseSync) {
 						)
 					)
 				`).run(name, teamId, id, teamId, id, id, id);
-				if (!updated.changes) throw new HttpError(409, 'Studentteamet kan inte bytas när en registrering har påbörjats.');
+				if (!updated.changes) throw new HttpError(409, 'You cannot change the student team after registration has started.');
 				return id;
 			}
 			return Number(db.prepare('INSERT INTO classes (name, team_id) VALUES (?, ?)').run(name, teamId).lastInsertRowid);

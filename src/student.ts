@@ -5,36 +5,36 @@ import { csrfInput, escapeHtml as h, page } from './http.ts';
 import { signInLink } from './session.ts';
 
 export function studentSignIn(response: ServerResponse, className: string, next: string) {
-	return page(response, 401, className, `<p>Logga in för att öppna klassens uppgifter.</p><a href="${h(signInLink(next))}">Logga in med GitHub</a>`);
+	return page(response, 401, className, `<p>Sign in to open your class assignments.</p><a href="${h(signInLink(next))}">Sign in with GitHub</a>`);
 }
 
 export function studentAssignments(response: ServerResponse, className: string, assignments: Assignment[]) {
 	const list = assignments.length
 		? `<ul>${assignments.map(({ url, title }) => `<li><a href="${h(url)}">${h(title)}</a></li>`).join('')}</ul>`
-		: '<p>Det finns inga uppgifter ännu.</p>';
-	return page(response, 200, className, `<h2>Uppgifter i Classroom 50</h2>${list}`);
+		: '<p>There are no assignments yet.</p>';
+	return page(response, 200, className, `<h2>Assignments in Classroom 50</h2>${list}`);
 }
 
 export function studentRoster(response: ServerResponse, className: string, path: string, csrf: string, entries: RosterEntry[]) {
 	const selection = entries.length ? `<form method="post" action="${h(path)}">
 		${csrfInput(csrf)}
-		<label>Ditt namn<select name="entryId" required>
-			<option value="">Välj ditt namn</option>
+		<label>Your name<select name="entryId" required>
+			<option value="">Select your name</option>
 			${entries.map(({ id, nameRevision, displayName }) => `<option value="${id}:${nameRevision}">${h(displayName)}</option>`).join('')}
 		</select></label>
-		<button>Bekräfta ditt namn</button>
-	</form>` : '<p>Det finns inga lediga namn. Kontakta din lärare.</p>';
-	return page(response, 200, className, `<h2>Registrera dig i klassen</h2>${selection}`);
+		<button>Confirm your name</button>
+	</form>` : '<p>No names are available. Contact your teacher.</p>';
+	return page(response, 200, className, `<h2>Register for this class</h2>${selection}`);
 }
 
 export function studentRegistrationStatus(response: ServerResponse, current: Class, entry: RosterEntry, csrf: string, invitationUrl: string) {
 	const instructions = entry.status === 'pending'
-		? `<p>Acceptera <a href="${h(invitationUrl)}">inbjudan på GitHub</a> med kontot du använde här. Du kan också öppna inbjudan från GitHubs mejl. Kom sedan tillbaka och välj Kontrollera igen.</p>`
-		: '<p>Gitroll kunde inte bekräfta medlemskapet i klassens studentteam. Försök igen eller kontakta din lärare.</p>';
-	return page(response, 200, current.name, `<p>Ditt val av <strong>${h(entry.displayName)}</strong> är sparat.</p>
+		? `<p>Accept the <a href="${h(invitationUrl)}">invitation on GitHub</a> using the same account. You can also use the link in GitHub’s invitation email. Then return here and select <strong>Check again</strong>.</p>`
+		: '<p>Gitroll could not verify your membership in this class’s student team. Try again or contact your teacher.</p>';
+	return page(response, 200, current.name, `<p>You selected <strong>${h(entry.displayName)}</strong>. Your choice is saved.</p>
 		${instructions}
 		<form method="post" action="/classes/${current.id}/check">
 			${csrfInput(csrf)}
-			<button>Kontrollera igen</button>
+			<button>Check again</button>
 		</form>`);
 }

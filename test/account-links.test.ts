@@ -21,7 +21,7 @@ test('a teacher can link an active student team member to an available roster na
 	assert.equal((await teacher.request(path + '/roster', { csrf, name: 'Agneta' })).status, 303);
 	assert.equal((await teacher.request(other + '/roster', { csrf, name: 'Bea' })).status, 303);
 	const html = await (await teacher.request(path)).text();
-	assert.match(html, /Teammedlemmar utan namn i klasslistan/);
+	assert.match(html, /Team members without a roster link/);
 	assert.match(html, /current-login/);
 	assert.doesNotMatch(await (await teacher.request(other)).text(), /current-login/);
 
@@ -31,7 +31,7 @@ test('a teacher can link an active student team member to an available roster na
 	assert.equal((await teacher.request(linkPath, { csrf, teamId: '20', entryId: id })).status, 303);
 	assert.equal((await teacher.request(path + '/account-links/11', { csrf, teamId: '20', entryId: id })).status, 409);
 	const after = await (await teacher.request(path)).text();
-	assert.match(rosterRow(after, 'Agneta').row, /current-login · Medlem i klassen/);
+	assert.match(rosterRow(after, 'Agneta').row, /current-login · Class member/);
 	assert.doesNotMatch(after, /action="[^"]*\/account-links\/10"/);
 });
 
@@ -61,17 +61,17 @@ test('moving, resetting and deleting roster links preserves GitHub team access',
 
 	assert.equal((await teacher.request(path + '/account-links/11', { csrf, teamId: '20', entryId: bea.id })).status, 303);
 	assert.equal((await teacher.request(linkPath, { csrf, teamId: '20', sourceEntryId: agneta.id, entryId: bea.id })).status, 409);
-	assert.match(rosterRow(await page(), 'Agneta').row, /student-10 · Medlem i klassen/);
+	assert.match(rosterRow(await page(), 'Agneta').row, /student-10 · Class member/);
 	assert.equal((await teacher.request(bea.path + '/unlink', { csrf, accountId: '11' })).status, 303);
 
-	assert.match(rosterRow(await page(), 'Agneta').row, /Flytta konto/);
+	assert.match(rosterRow(await page(), 'Agneta').row, /Move account/);
 	assert.equal((await teacher.request(linkPath, { csrf, sourceEntryId: agneta.id, teamId: '20', entryId: bea.id })).status, 303);
 	const corrected = await page();
-	assert.match(rosterRow(corrected, 'Bea').row, /student-10 · Medlem i klassen/);
-	assert.match(rosterRow(corrected, 'Agneta').row, /Oregistrerad/);
+	assert.match(rosterRow(corrected, 'Bea').row, /student-10 · Class member/);
+	assert.match(rosterRow(corrected, 'Agneta').row, /Not registered/);
 	assert.equal((await teacher.request(agneta.path + '/unlink', { csrf, accountId: '10' })).status, 409);
 	assert.equal((await teacher.request(bea.path + '/unlink', { csrf, accountId: '10' })).status, 303);
-	assert.match(rosterRow(await page(), 'Bea').row, /Oregistrerad/);
+	assert.match(rosterRow(await page(), 'Bea').row, /Not registered/);
 
 	assert.equal((await teacher.request(path + '/account-links/11', { csrf, teamId: '20', entryId: bea.id })).status, 303);
 	assert.equal((await teacher.request(bea.path + '/unlink', { csrf, accountId: '10' })).status, 409);
@@ -81,7 +81,7 @@ test('moving, resetting and deleting roster links preserves GitHub team access',
 	for (const id of [10, 11]) {
 		const student = app.browser();
 		await student.signIn(id, classPath);
-		assert.match(await (await student.request(classPath)).text(), /Uppgifter i Classroom 50/);
+		assert.match(await (await student.request(classPath)).text(), /Assignments in Classroom 50/);
 	}
 	assert.deepEqual(writes, []);
 });
@@ -117,7 +117,7 @@ test('a teacher can reset an account link when its in-flight enrollment has fini
 
 	const unlink = () => teacher.request(entry.path + '/unlink', { csrf, accountId: '21' });
 	try {
-		assert.match(await (await unlink()).text(), /Registreringen pågår/);
+		assert.match(await (await unlink()).text(), /Registration is in progress/);
 		assert.equal((await teacher.request(entry.path + '/delete', { csrf, accountId: '21' })).status, 409);
 	} finally {
 		finish.resolve();
@@ -154,29 +154,29 @@ test('the roster reflects current team membership and a stale active row can be 
 	const page = async () => (await teacher.request(path)).text();
 	const entry = rosterRow(await page(), 'Agneta');
 	assert.equal((await teacher.request(path + '/account-links/21', { csrf, teamId: '20', entryId: entry.id })).status, 303);
-	assert.match(rosterRow(await page(), 'Agneta').row, /Medlem i klassen/);
+	assert.match(rosterRow(await page(), 'Agneta').row, /Class member/);
 
 	const retry = () => teacher.request(entry.path + '/retry', { csrf, accountId: '21' });
 	reachable = false;
 	const unknown = rosterRow(await page(), 'Agneta').row;
-	assert.match(unknown, /Medlemskapet kunde inte verifieras/);
-	assert.doesNotMatch(unknown, /Medlem i klassen/);
+	assert.match(unknown, /Membership could not be verified/);
+	assert.doesNotMatch(unknown, /Class member/);
 
 	reachable = true;
 	active = false;
 	const missing = rosterRow(await page(), 'Agneta').row;
-	assert.doesNotMatch(missing, /Medlem i klassen/);
-	assert.match(missing, /Försök slutföra registreringen igen/);
+	assert.doesNotMatch(missing, /Class member/);
+	assert.match(missing, /Retry registration/);
 	assert.equal((await retry()).status, 303);
 	assert.equal(writes, 1);
 
 	assert.equal((await retry()).status, 303);
 	assert.equal(writes, 1);
-	assert.match(rosterRow(await page(), 'Agneta').row, /Medlem i klassen/);
+	assert.match(rosterRow(await page(), 'Agneta').row, /Class member/);
 
 	reachable = false;
 	assert.equal((await retry()).status, 303);
 	assert.equal(writes, 1);
 	reachable = true;
-	assert.match(rosterRow(await page(), 'Agneta').row, /Medlem i klassen/);
+	assert.match(rosterRow(await page(), 'Agneta').row, /Class member/);
 });

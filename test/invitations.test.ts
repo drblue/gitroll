@@ -8,7 +8,7 @@ async function openClass(teacher: Awaited<ReturnType<typeof teacherBrowser>>, na
 	assert.equal((await teacher.request(teacherPath + '/roster', { csrf, name: 'Agneta' })).status, 303);
 	assert.equal((await teacher.request(teacherPath + '/registration', { csrf, action: 'open' })).status, 303);
 	assert.equal((await teacher.request(teacherPath + '/assignments', {
-		csrf, title: 'Webbprojekt', url: 'https://classroom50.example/projekt',
+		csrf, title: 'Web project', url: 'https://classroom50.example/projekt',
 	})).status, 303);
 	const html = await (await teacher.request(teacherPath)).text();
 	const link = html.match(/href="(\/register\/\d+\/[\w-]+)"/)?.[1];
@@ -45,14 +45,14 @@ test('an outside account receives one invitation and opens assignments once the 
 	assert.deepEqual(invitation, [20, 21]);
 	const before = await (await student.request(current.studentPath)).text();
 	assert.match(before, /https:\/\/github\.com\/orgs\/course-org\/invitation/);
-	assert.match(before, /Kontrollera igen/);
-	assert.doesNotMatch(before, /Webbprojekt|Välj ditt namn/);
-	assert.match(await (await teacher.request(current.teacherPath)).text(), /student-21 · Väntar på att GitHub-inbjudan accepteras/);
+	assert.match(before, /<button>Check again<\/button>/);
+	assert.doesNotMatch(before, /Web project|Select your name/);
+	assert.match(await (await teacher.request(current.teacherPath)).text(), /student-21 · GitHub invitation pending/);
 
 	const csrf = await student.csrf(current.studentPath);
 	accepted = true;
 	assert.equal((await student.request(current.studentPath + '/check', { csrf })).status, 303);
-	assert.match(await (await student.request(current.studentPath)).text(), /Webbprojekt/);
+	assert.match(await (await student.request(current.studentPath)).text(), /Web project/);
 });
 
 test('a teacher can retry failed and expired invitations for a linked student', async (t) => {
@@ -77,7 +77,7 @@ test('a teacher can retry failed and expired invitations for a linked student', 
 	await chooseName(student, current.link);
 
 	const failed = await (await teacher.request(current.teacherPath)).text();
-	assert.match(failed, /student-21 · Registreringen behöver slutföras/);
+	assert.match(failed, /student-21 · Registration incomplete/);
 	const retry = failed.match(/action="([^"]*\/roster\/\d+\/retry)"[^<]*>[^]*?name="accountId" value="(\d+)"/);
 	assert(retry);
 	const [, retryPath, accountId] = retry;
@@ -100,7 +100,7 @@ test('a teacher can retry failed and expired invitations for a linked student', 
 	assert.equal(invitations, 3);
 	state = 'accepted';
 	assert.equal((await student.request(current.studentPath + '/check', { csrf: studentCsrf })).status, 303);
-	assert.match(await (await student.request(current.studentPath)).text(), /Webbprojekt/);
+	assert.match(await (await student.request(current.studentPath)).text(), /Web project/);
 });
 
 test('simultaneous registrations in two classes share one organization invitation', async (t) => {
@@ -133,8 +133,8 @@ test('simultaneous registrations in two classes share one organization invitatio
 	assert.deepEqual(additionalTeams, []);
 	for (const { studentPath } of classes) {
 		const waiting = await (await student.request(studentPath)).text();
-		assert.match(waiting, /Acceptera|Kontrollera igen/);
-		assert.doesNotMatch(waiting, /Webbprojekt|Välj ditt namn/);
+		assert.match(waiting, /Accept|Check again/);
+		assert.doesNotMatch(waiting, /Web project|Select your name/);
 	}
 	const other = invitationTeam === 20 ? classes[1] : classes[0];
 	const csrf = await student.csrf(other.studentPath);
@@ -142,6 +142,6 @@ test('simultaneous registrations in two classes share one organization invitatio
 	assert.equal((await student.request(other.studentPath + '/check', { csrf })).status, 303);
 	assert.deepEqual(additionalTeams, [invitationTeam === 20 ? 30 : 20]);
 	for (const { studentPath } of classes) {
-		assert.match(await (await student.request(studentPath)).text(), /Webbprojekt/);
+		assert.match(await (await student.request(studentPath)).text(), /Web project/);
 	}
 });

@@ -8,7 +8,7 @@ import type { RosterEntry, rosterStore } from './roster.ts';
 export type EnrollmentPending = (classId: number, accountId: number) => boolean;
 
 export function assertEnrollmentIdle(isPending: EnrollmentPending, classId: number, accountId: number) {
-	if (isPending(classId, accountId)) throw new HttpError(409, 'Registreringen pågår. Ladda om sidan och försök igen.');
+	if (isPending(classId, accountId)) throw new HttpError(409, 'Registration is in progress. Reload the page and try again.');
 }
 
 export async function accountLinkControls(
@@ -31,7 +31,7 @@ export async function accountLinkControls(
 			${sourceEntryId === undefined ? `<p>${h(account.username)}</p>` : `<input type="hidden" name="sourceEntryId" value="${sourceEntryId}">`}
 			${csrfInput(csrf)}
 			<input type="hidden" name="teamId" value="${current.teamId}">
-			<label>Namn i klasslistan<select name="entryId" required><option value="">Välj namn</option>${choices}</select></label>
+			<label>Roster name<select name="entryId" required><option value="">Select a name</option>${choices}</select></label>
 			<button>${label}</button>
 		</form>`;
 	}
@@ -47,47 +47,47 @@ export async function accountLinkControls(
 	const unlinked = members?.filter((member) => !linked.has(member.id) && !isRevoked(member));
 	let content: string;
 	if (!unlinked) {
-		content = '<p>GitHub kunde inte läsa teammedlemmarna just nu. Ladda om sidan för att försöka igen.</p>';
+		content = '<p>GitHub could not load the team members. Reload the page to try again.</p>';
 	} else if (!unlinked.length) {
-		content = '<p>Alla aktiva teammedlemmar har ett namn i klasslistan.</p>';
+		content = '<p>All active team members are linked to a name on the roster.</p>';
 	} else if (!available.length) {
-		content = `<p>Lägg till ett ledigt namn i klasslistan för att koppla ett konto.</p>
-			<ul>${unlinked.map((member) => `<li>${h(member.username)}${accessForm(member, 'revoke', 'Återkalla åtkomst')}</li>`).join('')}</ul>`;
+		content = `<p>Add a name to the roster before linking an account.</p>
+			<ul>${unlinked.map((member) => `<li>${h(member.username)}${accessForm(member, 'revoke', 'Revoke access')}</li>`).join('')}</ul>`;
 	} else {
-		content = unlinked.map((member) => linkForm(member, 'Koppla konto') + accessForm(member, 'revoke', 'Återkalla åtkomst')).join('');
+		content = unlinked.map((member) => linkForm(member, 'Link account') + accessForm(member, 'revoke', 'Revoke access')).join('');
 	}
 
 	const revocations = revoked.map((account) => {
 		const message = account.outcome === 'manual'
-			? 'Ta bort klassens studentteam från den väntande inbjudan i GitHub. Om inbjudan redan har accepterats, ta bort kontot från teamet.'
+			? 'Remove the class’s student team from the pending invitation on GitHub. If the invitation has already been accepted, remove the account from the team.'
 			: account.outcome === 'unverified'
-				? 'Gitroll kunde inte bekräfta att åtkomsten i GitHub har tagits bort. Kontrollera inbjudan och studentteamet i GitHub.'
-				: 'Gitroll har bekräftat att kontot inte har tillgång genom klassens studentteam.';
+				? 'Gitroll could not verify that access was removed on GitHub. Check the invitation and the student team on GitHub.'
+				: 'Gitroll verified that this account has no access through the class’s student team.';
 		return `<article><p>${h(account.username)} · ${message}</p>
-			${account.outcome !== 'verified' ? accessForm(account, 'revoke', 'Kontrollera GitHub igen') : ''}
-			${accessForm(account, 'restore', 'Tillåt registrering igen')}
+			${account.outcome !== 'verified' ? accessForm(account, 'revoke', 'Check GitHub again') : ''}
+			${accessForm(account, 'restore', 'Allow registration again')}
 		</article>`;
 	}).join('');
 	const pendingAccounts = pending.map(({ account, pending }) => `<article>
-		<p>${h(account.username)}${pending === undefined ? ' · Inbjudans status kunde inte verifieras' : ''}</p>
-		${accessForm(account, 'revoke', 'Återkalla åtkomst')}
+		<p>${h(account.username)}${pending === undefined ? ' · Invitation status could not be verified' : ''}</p>
+		${accessForm(account, 'revoke', 'Revoke access')}
 	</article>`).join('');
 
 	return {
 		activeAccounts,
 		isRevoked,
-		section: `<section><h2>Teammedlemmar utan namn i klasslistan</h2>${content}</section>
-			${pendingAccounts ? `<section><h2>Väntande GitHub-inbjudningar utan namn i klasslistan</h2>${pendingAccounts}</section>` : ''}
-			${revocations ? `<section><h2>Återkallad åtkomst</h2>${revocations}</section>` : ''}`,
+		section: `<section><h2>Team members without a roster link</h2>${content}</section>
+			${pendingAccounts ? `<section><h2>Pending GitHub invitations without a roster link</h2>${pendingAccounts}</section>` : ''}
+			${revocations ? `<section><h2>Access revoked</h2>${revocations}</section>` : ''}`,
 		forRow(entry: RosterEntry) {
 			const account = entry.account;
 			if (!account) return '';
-			const move = !isRevoked(account) && available.length && activeAccounts?.has(account.id) ? linkForm(account, 'Flytta konto', entry.id) : '';
-			return `${move}${isRevoked(account) ? '' : accessForm(account, 'revoke', 'Återkalla åtkomst')}
+			const move = !isRevoked(account) && available.length && activeAccounts?.has(account.id) ? linkForm(account, 'Move account', entry.id) : '';
+			return `${move}${isRevoked(account) ? '' : accessForm(account, 'revoke', 'Revoke access')}
 				<form method="post" action="${h(path)}/roster/${entry.id}/unlink">
 					${csrfInput(csrf)}
 					<input type="hidden" name="accountId" value="${account.id}">
-					<button class="secondary">Återställ kontokoppling</button>
+					<button class="secondary">Reset account link</button>
 				</form>`;
 		},
 	};
@@ -98,15 +98,15 @@ export async function updateAccountLink(
 	roster: ReturnType<typeof rosterStore>, current: Class, accountId: number, isPending: EnrollmentPending, access: ReturnType<typeof classAccessStore>,
 ) {
 	const form = await readForm(request, csrf);
-	if (positiveId(form.get('teamId')) !== current.teamId) throw new HttpError(409, 'Studentteamet har ändrats. Ladda om sidan.');
+	if (positiveId(form.get('teamId')) !== current.teamId) throw new HttpError(409, 'The student team has changed. Reload the page.');
 	const entryId = positiveId(form.get('entryId'));
 	const source = form.get('sourceEntryId');
 	const sourceEntryId = source === null ? undefined : positiveId(source);
 	const members = await github.listTeamMembers(current.teamId).catch(() => {
-		throw new HttpError(502, 'GitHub kunde inte läsa teammedlemmarna just nu. Försök igen.');
+		throw new HttpError(502, 'GitHub could not load the team members. Try again.');
 	});
 	const member = members.find((item) => item.id === accountId);
-	if (!member) throw new HttpError(409, 'Kontot är inte aktivt i klassens studentteam.');
+	if (!member) throw new HttpError(409, 'This account is not an active member of the class’s student team.');
 	assertClassAccess(access, current.id, accountId);
 	assertEnrollmentIdle(isPending, current.id, accountId);
 	roster.linkMember(current.id, current.teamId, entryId, member, sourceEntryId);

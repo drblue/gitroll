@@ -101,7 +101,7 @@ async function runEnrollment(t: TestContext, startsOutside: boolean, revokeBefor
 	assert.equal((await browser.request(link, { csrf: await browser.csrf(link), entryId })).status, 303);
 	async function revoke() {
 		assert.equal((await teacher.request(path + '/access/21', { csrf, teamId: '20', action: 'revoke' })).status, 303);
-		assert.match(await (await teacher.request(path)).text(), /Gitroll har bekräftat/);
+		assert.match(await (await teacher.request(path)).text(), /Gitroll verified/);
 		assert.equal((await browser.request(classPath)).status, 403);
 	}
 	if (startsOutside) {
@@ -116,13 +116,13 @@ async function runEnrollment(t: TestContext, startsOutside: boolean, revokeBefor
 		}
 		const studentCsrf = await browser.csrf(classPath);
 		assert.equal((await browser.request(classPath + '/check', { csrf: studentCsrf })).status, 303);
-		assert.match(await (await browser.request(classPath)).text(), /inbjudan på GitHub/);
+		assert.match(await (await browser.request(classPath)).text(), /invitation on GitHub/);
 		accepted = true;
 		pending = false;
 		assert.equal((await browser.request(classPath + '/check', { csrf: studentCsrf })).status, 303);
 	}
 	assert(member);
-	assert.match(await (await browser.request(classPath)).text(), /Uppgifter i Classroom 50/);
+	assert.match(await (await browser.request(classPath)).text(), /Assignments in Classroom 50/);
 	await revoke();
 	assert(removed);
 	assert(!member);

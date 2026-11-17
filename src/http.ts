@@ -17,7 +17,7 @@ export function escapeHtml(value: string | number): string {
 export function page(response: ServerResponse, status: number, title: string, content: string) {
 	response.writeHead(status, { 'Content-Type': 'text/html; charset=utf-8' });
 	response.end(`<!doctype html>
-<html lang="sv">
+<html lang="en">
 <head>
 	<meta charset="utf-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1">
@@ -43,7 +43,7 @@ async function readBody(request: IncomingMessage): Promise<Buffer> {
 		size += chunk.length;
 		if (size > 256 * 1024) {
 			request.resume();
-			throw new HttpError(413, 'Formuläret är för stort.');
+			throw new HttpError(413, 'The form is too large.');
 		}
 		chunks.push(chunk);
 	}
@@ -51,7 +51,7 @@ async function readBody(request: IncomingMessage): Promise<Buffer> {
 }
 
 export function expiredForm() {
-	return new HttpError(403, 'Formuläret har gått ut. Ladda om sidan.');
+	return new HttpError(403, 'The form has expired. Reload the page.');
 }
 
 function validateCsrf<T extends URLSearchParams | FormData>(form: T, csrf: string): T {
@@ -61,7 +61,7 @@ function validateCsrf<T extends URLSearchParams | FormData>(form: T, csrf: strin
 
 export async function readForm(request: IncomingMessage, csrf: string): Promise<URLSearchParams> {
 	if (request.headers['content-type']?.split(';', 1)[0] !== 'application/x-www-form-urlencoded') {
-		throw new HttpError(415, 'Formuläret kunde inte läsas.');
+		throw new HttpError(415, 'We could not read the form.');
 	}
 	return validateCsrf(new URLSearchParams((await readBody(request)).toString('utf8')), csrf);
 }
@@ -69,14 +69,14 @@ export async function readForm(request: IncomingMessage, csrf: string): Promise<
 export async function readMultipartForm(request: IncomingMessage, csrf: string): Promise<FormData> {
 	const contentType = request.headers['content-type'];
 	if (contentType?.split(';', 1)[0] !== 'multipart/form-data') {
-		throw new HttpError(415, 'Formuläret kunde inte läsas.');
+		throw new HttpError(415, 'We could not read the form.');
 	}
 	const body = await readBody(request);
 	let form: FormData;
 	try {
 		form = await new Response(Uint8Array.from(body), { headers: { 'Content-Type': contentType } }).formData();
 	} catch {
-		throw new HttpError(400, 'Formuläret kunde inte läsas.');
+		throw new HttpError(400, 'We could not read the form.');
 	}
 	return validateCsrf(form, csrf);
 }
@@ -87,6 +87,6 @@ export function csrfInput(csrf: string): string {
 
 export function positiveId(value: string | null): number {
 	const id = Number(value);
-	if (!value || !/^\d+$/.test(value) || !Number.isSafeInteger(id) || id < 1) throw new HttpError(400, 'Ogiltigt ID.');
+	if (!value || !/^\d+$/.test(value) || !Number.isSafeInteger(id) || id < 1) throw new HttpError(400, 'Invalid ID.');
 	return id;
 }

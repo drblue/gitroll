@@ -29,11 +29,11 @@ Run the [pilot with a real outside GitHub account](docs/mvp.md#pilot-before-roll
 
 ## Register students
 
-Open a class on the teacher page. Add names individually or import a UTF-8 CSV with one name per line and an optional second column for the display name. The optional header is `Namn;Visningsnamn` or `Name,Display name`. Rename duplicate entries if students need more descriptive labels.
+Open a class on the teacher dashboard. Add names individually or import a UTF-8 CSV with one name per line and an optional second column for the display name. If you include a header, use `Name,Display name`. Rename duplicate entries if students need more descriptive labels.
 
 Registration starts closed. Open it and share the class registration link. Students sign in to GitHub and confirm their name once. Existing organization members can join the class team, and students already in the team can open the assignments directly.
 
-Students outside the organization accept the organization invitation in GitHub, then return to Gitroll and choose **Kontrollera igen**. The same pending invitation can be accepted for several class registrations. After acceptance, Gitroll adds the account to each outstanding class team when the student checks that class. If GitHub could not complete an enrollment or an invitation has expired, the teacher can choose **Försök slutföra registreringen igen** next to the linked name.
+Students outside the organization accept the organization invitation in GitHub, then return to Gitroll and choose **Check again**. The same pending invitation can be accepted for several class registrations. After acceptance, Gitroll adds the account to each outstanding class team when the student checks that class. If GitHub could not complete an enrollment or an invitation has expired, the teacher can choose **Retry registration** next to the linked name.
 
 Closing registration or replacing the link leaves confirmed account links usable through the class student page. The class's student team is fixed after the first confirmed registration.
 

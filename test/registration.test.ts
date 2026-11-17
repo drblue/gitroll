@@ -9,27 +9,27 @@ test('a teacher can import CSV names and distinguish, add and remove roster entr
 	const csrf = await teacher.csrf(path);
 	const csv = new FormData();
 	csv.set('csrf', csrf);
-	csv.set('file', new File(['\uFEFFNamn;Visningsnamn\r\n"Alex, Åker";"Alex, Åker (A)"\r\n"Alex, Åker";"Alex, Åker (B)"\r\n'], 'klass.csv'));
+	csv.set('file', new File(['\uFEFFNamn;Visningsnamn\r\n"Alex, Åker";"Alex, Åker (A)"\r\n"Alex, Åker";"Alex, Åker (B)"\r\n'], 'class.csv'));
 	assert.equal((await teacher.request(path + '/roster/import', csv)).status, 303);
 
 	const invalid = new FormData();
 	invalid.set('csrf', csrf);
-	invalid.set('file', new File(['Giltig rad\r\n"Oavslutat citat'], 'fel.csv'));
+	invalid.set('file', new File(['Valid row\r\n"Oavslutat citat'], 'fel.csv'));
 	assert.equal((await teacher.request(path + '/roster/import', invalid)).status, 400);
 
 	const html = await (await teacher.request(path)).text();
 	assert.match(html, /Alex, Åker \(A\)/);
 	assert.match(html, /Alex, Åker \(B\)/);
-	assert.match(html, /Oregistrerad/);
-	assert.doesNotMatch(html, /Giltig rad/);
+	assert.match(html, /Not registered/);
+	assert.doesNotMatch(html, /Valid row/);
 	const entry = html.match(/action="([^"]*\/roster\/\d+)"[^]*?value="Alex, Åker \(A\)"/)?.[1];
 	assert(entry);
-	assert.equal((await teacher.request(entry, { csrf, name: 'Alex, Åker', displayName: 'Alex från grupp A' })).status, 303);
+	assert.equal((await teacher.request(entry, { csrf, name: 'Alex, Åker', displayName: 'Alex from group A' })).status, 303);
 	assert.equal((await teacher.request(path + '/roster', { csrf, name: 'Kim' })).status, 303);
 	assert.equal((await teacher.request(entry + '/delete', { csrf })).status, 303);
 	const updated = await (await teacher.request(path)).text();
 	assert.match(updated, /Kim|Alex, Åker \(B\)/);
-	assert.doesNotMatch(updated, /Alex, Åker \(A\)|Alex från grupp A/);
+	assert.doesNotMatch(updated, /Alex, Åker \(A\)|Alex from group A/);
 });
 
 function registrationLink(html: string) {
@@ -115,7 +115,7 @@ test('concurrent claims leave one linked account per entry and one entry per acc
 	const teacherPage = await (await teacher.request(teacherPath)).text();
 	assert.equal([...teacherPage.matchAll(/student-21/g)].length, 1);
 	assert.equal([...teacherPage.matchAll(/student-22/g)].length, Number(claims[2].status === 303));
-	assert.match(teacherPage, /Registreringen behöver slutföras/);
+	assert.match(teacherPage, /Registration incomplete/);
 	const newcomer = app.browser();
 	await newcomer.signIn(23, link);
 	const remaining = await (await newcomer.request(link)).text();
@@ -142,7 +142,7 @@ test('an organization member resumes their claimed registration and opens every 
 	});
 	const { teacher, teacherPath, classPath, csrf, link } = await classRegistration(app);
 	assert.equal((await teacher.request(teacherPath + '/assignments', {
-		csrf, title: 'Webbprojekt', url: 'https://classroom50.example/frontend',
+		csrf, title: 'Web project', url: 'https://classroom50.example/frontend',
 	})).status, 303);
 	const student = app.browser();
 	await student.signIn(21, link);
@@ -165,19 +165,19 @@ test('an organization member resumes their claimed registration and opens every 
 	const waiting = await returning.request(link);
 	assert.equal(waiting.status, 200);
 	const waitingPage = await waiting.text();
-	assert.match(waitingPage, /Kontrollera igen/);
-	assert.doesNotMatch(waitingPage, /Webbprojekt|classroom50\.example|Bea|Välj ditt namn/);
+	assert.match(waitingPage, /Check again/);
+	assert.doesNotMatch(waitingPage, /Web project|classroom50\.example|Bea|Select your name/);
 	allowTeamWrite = true;
 	assert.equal((await returning.request(classPath + '/check', { csrf: await returning.csrf(classPath) })).status, 303);
 	assert.deepEqual(writes, [[20, 21], [20, 21]]);
 	assert.equal((await teacher.request(teacherPath + '/assignments', {
-		csrf, title: 'Andra uppgiften', url: 'https://classroom50.example/andraprojektet',
+		csrf, title: 'Second assignment', url: 'https://classroom50.example/andraprojektet',
 	})).status, 303);
 	const assignments = await (await returning.request(classPath)).text();
-	assert.match(assignments, /Webbprojekt/);
-	assert.match(assignments, /Andra uppgiften/);
-	assert.doesNotMatch(assignments, /Välj ditt namn/);
-	assert.match(await (await teacher.request(teacherPath)).text(), /student-21 · Medlem i klassen/);
+	assert.match(assignments, /Web project/);
+	assert.match(assignments, /Second assignment/);
+	assert.doesNotMatch(assignments, /Select your name/);
+	assert.match(await (await teacher.request(teacherPath)).text(), /student-21 · Class member/);
 });
 
 test('a student cannot confirm a roster name changed since their selection page was shown', async (t) => {
@@ -195,7 +195,7 @@ test('a student cannot confirm a roster name changed since their selection page 
 	assert.equal((await teacher.request(entry, { csrf, name: 'Agneta', displayName: 'Eva' })).status, 303);
 	const rejected = await student.request(link, { csrf: studentCsrf, entryId: stale });
 	assert.equal(rejected.status, 409);
-	assert.match(await rejected.text(), /Ladda om sidan/);
+	assert.match(await rejected.text(), /Reload the page/);
 
 	const relabelled = rosterChoice(await studentPage(), 'Eva');
 	assert.equal((await teacher.request(entry, { csrf, name: 'Another roster name', displayName: 'Eva' })).status, 303);

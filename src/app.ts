@@ -54,14 +54,14 @@ export function createApp(config: AppConfig, options: { github?: GitHub } = {}) 
 			return sessions.end(request, response);
 		}
 		if (path === '/') {
-			return page(response, 200, 'Gitroll', '<p>Gå till länken du fått av din lärare för att öppna klassens uppgifter.</p><a href="/teacher">Lärarsida</a>');
+			return page(response, 200, 'Gitroll', '<p>Use the link your teacher shared to open your class assignments.</p><a href="/teacher">Teacher dashboard</a>');
 		}
 		if (path === '/teacher' || path.startsWith('/teacher/')) {
 			if (!session) {
-				return page(response, 401, 'Lärarsida', `<a href="${h(signInLink(request.method === 'GET' ? path : '/teacher'))}">Logga in med GitHub</a>`);
+				return page(response, 401, 'Teacher dashboard', `<a href="${h(signInLink(request.method === 'GET' ? path : '/teacher'))}">Sign in with GitHub</a>`);
 			}
 			if (!config.teacherIds.has(session.account.id)) {
-				throw new HttpError(403, 'Det här GitHub-kontot har inte tillgång till lärarsidan.');
+				throw new HttpError(403, 'This GitHub account does not have access to the teacher dashboard.');
 			}
 			return handleTeacher(request, response, path, session.account.username, session.csrf, classes, github, roster, enrollment, classAccess);
 		}
@@ -72,24 +72,24 @@ export function createApp(config: AppConfig, options: { github?: GitHub } = {}) 
 		if (request.method === 'POST' && (registrationMatch || enrollmentCheck)) {
 			const classId = positiveId((registrationMatch ?? enrollmentCheck)![1]);
 			const current = classes.find(classId);
-			if (!current) throw new HttpError(404, 'Klassen finns inte.');
+			if (!current) throw new HttpError(404, 'Class not found.');
 			if (!session) throw expiredForm();
 			const form = await readForm(request, session.csrf);
 			const { account } = session;
 			assertClassAccess(access, classId, account.id);
 			if (registrationMatch) {
 				const linked = roster.linkedEntry(classId, account.id);
-				if (linked) throw new HttpError(409, 'Ditt GitHub-konto har redan ett namn i klassen.');
+				if (linked) throw new HttpError(409, 'Your GitHub account is already linked to a name in this class.');
 				const membership = await github.teamMembership(current.teamId, account).catch(() => {
-					throw new HttpError(502, 'GitHub kunde inte bekräfta ditt medlemskap just nu. Försök igen.');
+					throw new HttpError(502, 'GitHub could not verify your membership. Try again.');
 				});
 				assertClassAccess(access, classId, account.id);
 				if (membership === 'active') return redirect(response, `/classes/${classId}`);
 				const choice = /^(\d+):(\d+)$/.exec(form.get('entryId') ?? '');
-				if (!choice) throw new HttpError(400, 'Välj ditt namn i klasslistan.');
+				if (!choice) throw new HttpError(400, 'Select your name from the class roster.');
 				roster.claim(classId, registrationMatch[2], positiveId(choice[1]), positiveId(choice[2]), account, current.teamId);
 			} else if (!roster.linkedEntry(classId, account.id)) {
-				throw new HttpError(403, 'Ditt GitHub-konto har inget namn i klassen.');
+				throw new HttpError(403, 'Your GitHub account is not linked to a name in this class.');
 			}
 
 			await enrollment.enroll(current, account);
@@ -100,31 +100,31 @@ export function createApp(config: AppConfig, options: { github?: GitHub } = {}) 
 		if (request.method === 'GET' && classPath) {
 			const classId = positiveId(classPath[1]);
 			const current = classes.find(classId);
-			if (!current) throw new HttpError(404, 'Klassen finns inte.');
+			if (!current) throw new HttpError(404, 'Class not found.');
 			if (!session) return studentSignIn(response, current.name, path);
 			const { account } = session;
 			assertClassAccess(access, classId, account.id);
 			const membership = await github.teamMembership(current.teamId, account).catch(() => undefined);
 			assertClassAccess(access, classId, account.id);
 			const latest = classes.find(classId);
-			if (!latest || latest.teamId !== current.teamId) throw new HttpError(409, 'Klassen har ändrats. Ladda om sidan.');
+			if (!latest || latest.teamId !== current.teamId) throw new HttpError(409, 'The class has changed. Reload the page.');
 			const linked = roster.linkedEntry(classId, account.id);
 			if (membership === 'active') {
 				if (linked) roster.setStatus(classId, linked.id, account, 'active');
 				return studentAssignments(response, latest.name, classes.assignments(classId));
 			}
 			if (linked) return studentRegistrationStatus(response, latest, linked, session.csrf, invitationUrl);
-			if (membership === undefined) throw new HttpError(502, 'GitHub kunde inte bekräfta ditt medlemskap just nu. Försök igen.');
+			if (membership === undefined) throw new HttpError(502, 'GitHub could not verify your membership. Try again.');
 			if (registrationMatch) {
 				const registration = roster.registration(classId);
 				if (registration.open && registration.token === registrationMatch[2]) {
 					return studentRoster(response, latest.name, path, session.csrf, roster.availableEntries(classId));
 				}
-				throw new HttpError(403, 'Registreringen är stängd eller länken har bytts ut.');
+				throw new HttpError(403, 'Registration is closed or the link has been replaced.');
 			}
-			throw new HttpError(403, 'Ditt GitHub-konto är inte medlem i klassens studentteam.');
+			throw new HttpError(403, 'Your GitHub account is not a member of this class’s student team.');
 		}
-		throw new HttpError(404, 'Sidan finns inte.');
+		throw new HttpError(404, 'Page not found.');
 	}
 
 	const server = createServer((request, response) => {
@@ -135,7 +135,7 @@ export function createApp(config: AppConfig, options: { github?: GitHub } = {}) 
 		void handle(request, response).catch((error: unknown) => {
 			if (response.headersSent) return response.destroy();
 			const status = error instanceof HttpError ? error.status : error instanceof GitHubError ? 502 : 500;
-			const message = error instanceof HttpError ? error.message : status === 502 ? 'GitHub kunde inte svara just nu. Försök igen.' : 'Ett fel uppstod. Försök igen.';
+			const message = error instanceof HttpError ? error.message : status === 502 ? 'GitHub did not respond. Try again.' : 'Something went wrong. Try again.';
 			page(response, status, 'Gitroll', `<p>${h(message)}</p>`);
 		});
 	});

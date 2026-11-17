@@ -40,7 +40,7 @@ export function classAccessStore(db: DatabaseSync) {
 }
 
 export function assertClassAccess(access: ReturnType<typeof classAccessStore>, classId: number, accountId: number) {
-	if (access.find(classId, accountId)) throw new HttpError(403, 'Din åtkomst till den här klassen har återkallats. Kontakta din lärare.');
+	if (access.find(classId, accountId)) throw new HttpError(403, 'Your access to this class has been revoked. Contact your teacher.');
 }
 
 export function createClassAccess(
@@ -117,16 +117,16 @@ export function createClassAccess(
 			const account = roster.linkedEntry(current.id, accountId)?.account ?? previous
 				?? invitations.find(current.id, accountId)
 				?? (await github.listTeamMembers(current.teamId)).find((member) => member.id === accountId);
-			if (classes.find(current.id)?.teamId !== current.teamId) throw new HttpError(409, 'Studentteamet har ändrats. Ladda om sidan.');
-			if (!account) throw new HttpError(404, 'Kontot finns inte i den här klassens klasslista eller studentteam.');
+			if (classes.find(current.id)?.teamId !== current.teamId) throw new HttpError(409, 'The student team has changed. Reload the page.');
+			if (!account) throw new HttpError(404, 'This account was not found on the class roster or in the student team.');
 			access.save(current.id, account, 'unverified');
 			const outcome = await removeGitHubAccess(current, account).catch(() => 'unverified' as const);
 			access.save(current.id, account, outcome);
 			if (outcome === 'verified') invitations.forget(current.id, accountId);
 		},
 		restoreEligibility(current: Class, accountId: number) {
-			if (classes.find(current.id)?.teamId !== current.teamId) throw new HttpError(409, 'Studentteamet har ändrats. Ladda om sidan.');
-			if (!access.find(current.id, accountId)) throw new HttpError(409, 'Åtkomsten är redan återställd.');
+			if (classes.find(current.id)?.teamId !== current.teamId) throw new HttpError(409, 'The student team has changed. Reload the page.');
+			if (!access.find(current.id, accountId)) throw new HttpError(409, 'Access has already been restored.');
 			const linked = roster.linkedEntry(current.id, accountId);
 			if (linked?.account) roster.setStatus(current.id, linked.id, linked.account, 'claimed');
 			access.restore(current.id, accountId);
