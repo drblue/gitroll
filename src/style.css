@@ -1,0 +1,59 @@
+:root {
+	color-scheme: light dark;
+	font: 100%/1.5 system-ui, sans-serif;
+}
+
+body {
+	margin: 0;
+	padding: 1rem;
+}
+
+header, main {
+	max-width: 48rem;
+	margin-inline: auto;
+}
+
+header {
+	padding-block: .5rem;
+}
+
+main {
+	padding-block-end: 3rem;
+}
+
+section, article {
+	margin-block: 1.5rem;
+	border-block-start: 1px solid GrayText;
+}
+
+form, label {
+	display: grid;
+	gap: .4rem;
+}
+
+form {
+	justify-items: start;
+	gap: .8rem;
+	margin-block: 1rem;
+}
+
+label {
+	width: min(100%, 32rem);
+}
+
+button, input, select, textarea {
+	font: inherit;
+	padding: .4em .6em;
+}
+
+button {
+	cursor: pointer;
+}
+
+button.secondary {
+	font-size: .95em;
+}
+
+li + li {
+	margin-block-start: .45rem;
+}

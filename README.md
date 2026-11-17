@@ -1,0 +1,28 @@
+# Gitroll
+
+Gitroll helps teachers give students in a GitHub organization access to their Classroom 50 assignments. It runs as one TypeScript service with a SQLite database.
+
+## Configure the GitHub App
+
+1. With a GitHub organization owner, [register a GitHub App](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/registering-a-github-app) with the homepage `http://localhost:3000` and callback URL `http://localhost:3000/auth/callback` for a local run. Use the same origin in Gitroll and in the browser.
+2. In the app settings, grant **Organization permissions → Members → Read and write**. Gitroll does not need repository permissions or webhooks. Leave **Request user authorization (OAuth) during installation** off.
+3. Make the app [public](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/making-a-github-app-public-or-private) so students outside the owning organization can authorize it. Install it in the organization Gitroll will serve. Students authorize Gitroll for sign-in; they do not install it.
+4. Note the app ID, the organization installation ID (shown in the installation settings URL), and the client ID. Generate a client secret and a private key, and keep both local. Gitroll uses the user token to read the signed-in account and the verified organization installation for team operations.
+5. Find the numeric GitHub ID of each approved teacher, for example in the `id` field returned by the [Get a user endpoint](https://docs.github.com/en/rest/users/users#get-a-user). Do not put usernames in the allowlist.
+
+## Run locally
+
+Install Node.js 24.12 or later. Copy the sample configuration and fill in the GitHub settings, including the path to the PEM file and a comma-separated list of approved teacher IDs.
+
+```sh
+cp .env.example .env
+npm start
+```
+
+Open [the teacher page](http://localhost:3000/teacher) with an approved account. Create each class using its existing Classroom 50 student team, then add its assignments. The class settings page links to the student view. Gitroll checks membership in that class's team before showing assignment links.
+
+Gitroll creates the SQLite database on startup. Preserve `data/` across restarts and keep its contents, `.env` and the private key out of Git. A restart signs users out. The default listener is local to this machine.
+
+For development, install the pinned dev tools with `npm ci`, then run `npm run check` and `npm test`. The tests use temporary SQLite databases and simulated GitHub responses.
+
+The [MVP specification](docs/mvp.md) describes the real pilot to run before sharing a registration link with a class.
