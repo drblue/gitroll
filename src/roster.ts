@@ -8,7 +8,7 @@ export type Registration = { token: string; open: boolean };
 
 const newRegistrationToken = () => randomBytes(32).toString('base64url');
 
-export type EnrollmentStatus = 'claimed' | 'active' | 'failed';
+export type EnrollmentStatus = 'claimed' | 'pending' | 'active' | 'failed';
 export type RosterName = { name: string; displayName?: string };
 export type RosterEntry = {
 	id: number;
@@ -104,6 +104,11 @@ export function rosterStore(db: DatabaseSync) {
 		linkedEntry(classId: number, accountId: number): RosterEntry | undefined {
 			const row = db.prepare(`SELECT ${columns} FROM roster_entries WHERE class_id = ? AND account_id = ?`)
 				.get(classId, accountId) as RosterRow | undefined;
+			return row && entry(row);
+		},
+		entry(classId: number, entryId: number): RosterEntry | undefined {
+			const row = db.prepare(`SELECT ${columns} FROM roster_entries WHERE class_id = ? AND id = ?`)
+				.get(classId, entryId) as RosterRow | undefined;
 			return row && entry(row);
 		},
 		claim(classId: number, token: string, entryId: number, account: Account, expectedTeamId: number) {

@@ -65,6 +65,11 @@ The teacher shares one registration link per class. Students sign in with GitHub
 - Creating or editing Classroom 50 assignments, writing its roster file, or provisioning student repositories from Gitroll.
 - Selecting or setting up production hosting.
 
-## Further Notes
+## Pilot before rollout
 
-The first pilot uses `the-hive-resistance`, class `YKTYS26H1`, and the private template `yktys26h1-inlamningsuppgift-template`. Use an existing GitHub account outside the organization and a test roster entry. Open the shared link, sign in, select the entry, accept the GitHub invitation, and verify active membership in the correct student team. Open the assignment in Classroom 50, accept it, and verify that the account can open the private repository created from the template. Finally, return to the class link and open a second assignment without selecting a name again.
+The first pilot uses `the-hive-resistance`, class `YKTYS26H1`, and the private template `yktys26h1-inlamningsuppgift-template`. Have the organization owner [configure and install the GitHub App](../README.md#configure-the-github-app). Add two Classroom 50 assignment links and a test roster entry in Gitroll. Use an existing GitHub account that has neither membership nor a pending invitation in the organization.
+
+1. In a separate browser profile, sign in as the outside account and open the shared Gitroll registration link. Select the test roster entry and confirm the name. Verify that Gitroll shows the GitHub invitation and withholds assignment links. On the teacher page, check that the linked username is waiting for acceptance.
+2. Accept the invitation on GitHub with the same outside account. Return to the Gitroll class page and choose **Kontrollera igen**. Check that Gitroll opens the assignment list and that GitHub shows the account as an active member of the selected Classroom 50 student team.
+3. Open the first assignment in Classroom 50 and accept it. Verify from the student browser profile that the outside account can open the private repository created from the template.
+4. In a fresh session, return to the Gitroll class page and sign in with the same account. Open the second assignment and verify that Gitroll takes the account directly to the assignment list without showing name selection.

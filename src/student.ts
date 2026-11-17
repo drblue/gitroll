@@ -27,9 +27,12 @@ export function studentRoster(response: ServerResponse, className: string, path:
 	return page(response, 200, className, `<h2>Registrera dig i klassen</h2>${selection}`);
 }
 
-export function studentRegistrationStatus(response: ServerResponse, current: Class, entry: RosterEntry, csrf: string) {
+export function studentRegistrationStatus(response: ServerResponse, current: Class, entry: RosterEntry, csrf: string, invitationUrl: string) {
+	const instructions = entry.status === 'pending'
+		? `<p>Acceptera <a href="${h(invitationUrl)}">inbjudan på GitHub</a> med kontot du använde här. Du kan också öppna inbjudan från GitHubs mejl. Kom sedan tillbaka och välj Kontrollera igen.</p>`
+		: '<p>Gitroll kunde inte bekräfta medlemskapet i klassens studentteam. Försök igen eller kontakta din lärare.</p>';
 	return page(response, 200, current.name, `<p>Ditt val av <strong>${h(entry.displayName)}</strong> är sparat.</p>
-		<p>Gitroll kunde inte bekräfta medlemskapet i klassens studentteam. Försök igen eller kontakta din lärare.</p>
+		${instructions}
 		<form method="post" action="/classes/${current.id}/check">
 			${csrfInput(csrf)}
 			<button>Kontrollera igen</button>

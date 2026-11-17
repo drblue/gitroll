@@ -57,6 +57,21 @@ export async function handleTeacher(
 	accountName: string, csrf: string, store: ReturnType<typeof classStore>, github: GitHub, roster: ReturnType<typeof rosterStore>,
 	enrollment: ReturnType<typeof createEnrollment>,
 ) {
+	const retryMatch = /^\/teacher\/classes\/(\d+)\/roster\/(\d+)\/retry$/.exec(path);
+	if (request.method === 'POST' && retryMatch) {
+		const form = await readForm(request);
+		if (form.get('csrf') !== csrf) throw new HttpError(403, 'Formuläret har gått ut. Ladda om sidan.');
+		const classId = positiveId(retryMatch[1]);
+		const current = store.find(classId);
+		const entry = roster.entry(classId, positiveId(retryMatch[2]));
+		if (!current || !entry) throw new HttpError(404, 'Namnet finns inte i den här klassen.');
+		if (entry.account?.id !== positiveId(form.get('accountId'))) {
+			throw new HttpError(409, 'Kontokopplingen har ändrats. Ladda om sidan.');
+		}
+		if (entry.status === 'active') throw new HttpError(409, 'Registreringen är redan slutförd.');
+		await enrollment.enroll(current, entry.account);
+		return redirect(response, `/teacher/classes/${classId}`);
+	}
 	const accountLinkMatch = /^\/teacher\/classes\/(\d+)\/account-links\/(\d+)$/.exec(path);
 	if (request.method === 'POST' && accountLinkMatch) {
 		const current = store.find(positiveId(accountLinkMatch[1]));

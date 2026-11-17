@@ -6,6 +6,7 @@ import type { EnrollmentStatus, Registration, RosterEntry, rosterStore } from '.
 
 const labels: Record<EnrollmentStatus, string> = {
 	claimed: 'Namn valt',
+	pending: 'Väntar på att GitHub-inbjudan accepteras',
 	active: 'Medlem i klassen',
 	failed: 'Registreringen behöver slutföras',
 };
@@ -30,6 +31,11 @@ export function teacherRoster(
 	return `<section><h2>Klasslista</h2>
 		${store.entries(classId).map((item) => `<article>
 			<p>${item.account ? h(item.account.username) + ' · ' : ''}${item.status ? labels[item.status] : 'Oregistrerad'}</p>
+			${item.account && item.status !== 'active' ? `<form method="post" action="${h(rosterPath)}/${item.id}/retry">
+				${csrfInput(csrf)}
+				<input type="hidden" name="accountId" value="${item.account.id}">
+				<button class="secondary">Försök slutföra registreringen igen</button>
+			</form>` : ''}
 			<form method="post" action="${h(rosterPath)}/${item.id}">
 				${csrfInput(csrf)}
 				<label>Namn<input name="name" required maxlength="120" value="${h(item.name)}"></label>

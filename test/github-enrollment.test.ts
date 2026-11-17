@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { generateKeyPairSync } from 'node:crypto';
 import { test } from 'node:test';
+import type { TestContext } from 'node:test';
 import { createClass, setup, teacherBrowser } from './helpers.ts';
 
-test('the GitHub integration uses the renamed login to add a regular member to the verified student team', async (t) => {
+async function runEnrollment(t: TestContext, startsOutside: boolean) {
 	const { privateKey } = generateKeyPairSync('rsa', {
 		modulusLength: 2048,
 		privateKeyEncoding: { format: 'pem', type: 'pkcs8' },
@@ -16,6 +17,8 @@ test('the GitHub integration uses the renamed login to add a regular member to t
 	const staffTeam = { id: 30, name: 'Frontend staff', slug: 'classroom50-frontend-ta', privacy: 'closed' };
 	const paths = { team: '/organizations/70/team/20', members: '/organizations/70/team/20/members' };
 	let member = false;
+	let pending = false;
+	let accepted = false;
 
 	t.mock.method(globalThis, 'fetch', async (input: Parameters<typeof fetch>[0], options?: RequestInit) => {
 		const url = new URL(String(input));
@@ -36,7 +39,17 @@ test('the GitHub integration uses the renamed login to add a regular member to t
 		if (url.pathname === '/orgs/course-org/teams') return Response.json([studentTeam, staffTeam]);
 		if (url.pathname === '/user/21') return Response.json(student);
 		if (url.pathname === '/orgs/course-org/memberships/new-login') {
+			if (startsOutside && !accepted) return new Response(null, { status: 404 });
 			return Response.json({ state: 'active', user: student, organization });
+		}
+		if (url.pathname === '/orgs/course-org/invitations') {
+			assert(startsOutside);
+			if (options?.method === 'GET') return Response.json(pending ? [{ id: 77, login: student.login }] : []);
+			assert.equal(options?.method, 'POST');
+			assert.equal(pending, false);
+			assert.deepEqual(JSON.parse(String(options?.body)), { invitee_id: 21, role: 'direct_member', team_ids: [20] });
+			pending = true;
+			return Response.json({ id: 77 }, { status: 201 });
 		}
 		if (url.pathname === paths.team) return Response.json(studentTeam);
 		if (url.pathname === paths.members) return Response.json(member ? [student] : []);
@@ -53,6 +66,7 @@ test('the GitHub integration uses the renamed login to add a regular member to t
 	const teacher = await teacherBrowser(app);
 	assert.doesNotMatch(await (await teacher.request('/teacher')).text(), /Frontend staff/);
 	const path = await createClass(teacher, 'Webb', '20');
+	const classPath = path.replace('/teacher', '');
 	const csrf = await teacher.csrf(path);
 	assert.equal((await teacher.request(path + '/roster', { csrf, name: 'Agneta' })).status, 303);
 	assert.equal((await teacher.request(path + '/registration', { csrf, action: 'open' })).status, 303);
@@ -65,6 +79,24 @@ test('the GitHub integration uses the renamed login to add a regular member to t
 	const entryId = roster.match(/<option value="(\d+)">Agneta<\/option>/)?.[1];
 	assert(entryId);
 	assert.equal((await browser.request(link, { csrf: await browser.csrf(link), entryId })).status, 303);
+	if (startsOutside) {
+		assert(pending);
+		assert.equal(member, false);
+		const studentCsrf = await browser.csrf(classPath);
+		assert.equal((await browser.request(classPath + '/check', { csrf: studentCsrf })).status, 303);
+		assert.match(await (await browser.request(classPath)).text(), /inbjudan på GitHub/);
+		accepted = true;
+		pending = false;
+		assert.equal((await browser.request(classPath + '/check', { csrf: studentCsrf })).status, 303);
+	}
 	assert(member);
-	assert.match(await (await browser.request(path.replace('/teacher', ''))).text(), /Uppgifter i Classroom 50/);
+	assert.match(await (await browser.request(classPath)).text(), /Uppgifter i Classroom 50/);
+}
+
+test('the GitHub integration uses the renamed login to add a regular member to the verified student team', async (t) => {
+	await runEnrollment(t, false);
+});
+
+test('the GitHub App invites the numeric account ID as a regular member with only the selected student team', async (t) => {
+	await runEnrollment(t, true);
 });

@@ -10,6 +10,8 @@ export type GitHub = {
 	listTeamMembers(teamId: number): Promise<Account[]>;
 	teamMembership(teamId: number, account: Account): Promise<Membership>;
 	organizationMembership(account: Account): Promise<Membership>;
+	pendingOrganizationInvitation(account: Account): Promise<{ id: number } | undefined>;
+	createOrganizationInvitation(teamId: number, account: Account): Promise<{ id: number }>;
 	addTeamMember(teamId: number, account: Account): Promise<void>;
 };
 
@@ -196,6 +198,28 @@ export function createGitHub(config: GitHubConfig, origin: string): GitHub {
 		async organizationMembership(account) {
 			const auth = await installation();
 			return membershipInOrganization(await accountById(account.id, auth.token), auth);
+		},
+		async pendingOrganizationInvitation(account) {
+			const { token } = await installation();
+			const current = await accountById(account.id, token);
+			for await (const item of pages(`/orgs/${org}/invitations`, token)) {
+				const { id, login } = object(item);
+				if (!validId(id) || (login !== null && (typeof login !== 'string' || !login))) {
+					throw new GitHubError('Unexpected GitHub invitation');
+				}
+				if (login?.toLowerCase() === current.username.toLowerCase()) return { id };
+			}
+		},
+		async createOrganizationInvitation(teamId, account) {
+			const auth = await installation();
+			await studentTeamPath(teamId, auth);
+			const { id } = object(await api(`/orgs/${org}/invitations`, auth.token, 'POST', {
+				invitee_id: account.id,
+				role: 'direct_member',
+				team_ids: [teamId],
+			}));
+			if (!validId(id)) throw new GitHubError('GitHub did not confirm the invitation ID');
+			return { id };
 		},
 		async addTeamMember(teamId, account) {
 			const auth = await installation();

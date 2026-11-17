@@ -3,6 +3,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import { readFileSync } from 'node:fs';
 import { classStore, openDatabase } from './database.ts';
 import { createEnrollment } from './enrollment.ts';
+import { invitationStore } from './invitations.ts';
 import { rosterStore } from './roster.ts';
 import { handleTeacher } from './teacher.ts';
 import { createGitHub, GitHubError } from './github.ts';
@@ -24,7 +25,8 @@ export function createApp(config: AppConfig, options: { github?: GitHub } = {}) 
 	const db = openDatabase(config.databasePath);
 	const classes = classStore(db);
 	const roster = rosterStore(db);
-	const enrollment = createEnrollment(github, classes, roster);
+	const enrollment = createEnrollment(github, classes, roster, invitationStore(db));
+	const invitationUrl = `https://github.com/orgs/${encodeURIComponent(config.github.organization)}/invitation`;
 	const css = readFileSync(new URL('./style.css', import.meta.url));
 
 	async function handle(request: IncomingMessage, response: ServerResponse) {
@@ -100,7 +102,7 @@ export function createApp(config: AppConfig, options: { github?: GitHub } = {}) 
 				if (linked) roster.setStatus(classId, linked.id, account, 'active');
 				return studentAssignments(response, latest.name, classes.assignments(classId));
 			}
-			if (linked) return studentRegistrationStatus(response, latest, linked, session.csrf);
+			if (linked) return studentRegistrationStatus(response, latest, linked, session.csrf, invitationUrl);
 			if (membership === undefined) throw new HttpError(502, 'GitHub kunde inte bekräfta ditt medlemskap just nu. Försök igen.');
 			if (registrationMatch) {
 				const registration = roster.registration(classId);

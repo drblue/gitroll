@@ -37,6 +37,8 @@ export async function setup(t: TestContext, override: Partial<GitHub> | { privat
 				return 'none';
 			},
 			organizationMembership: async () => 'none',
+			pendingOrganizationInvitation: async () => undefined,
+			createOrganizationInvitation: async () => { throw new Error('Unexpected GitHub invitation write'); },
 			addTeamMember: async () => { throw new Error('Unexpected GitHub team write'); },
 			...override,
 		},
