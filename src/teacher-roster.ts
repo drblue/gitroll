@@ -1,7 +1,8 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { rosterCsv, rosterName } from './csv.ts';
 import { csrfInput, escapeHtml as h, HttpError, positiveId, readForm, readMultipartForm, redirect } from './http.ts';
-import type { EnrollmentStatus, Registration, rosterStore } from './roster.ts';
+import { assertEnrollmentIdle, type EnrollmentPending } from './teacher-account-links.ts';
+import type { EnrollmentStatus, Registration, RosterEntry, rosterStore } from './roster.ts';
 
 const labels: Record<EnrollmentStatus, string> = {
 	claimed: 'Namn valt',
@@ -22,7 +23,9 @@ export function teacherRegistration(path: string, csrf: string, classId: number,
 	</section>`;
 }
 
-export function teacherRoster(path: string, csrf: string, store: ReturnType<typeof rosterStore>, classId: number) {
+export function teacherRoster(
+	path: string, csrf: string, store: ReturnType<typeof rosterStore>, classId: number, accountLinks: (entry: RosterEntry) => string,
+) {
 	const rosterPath = path + '/roster';
 	return `<section><h2>Klasslista</h2>
 		${store.entries(classId).map((item) => `<article>
@@ -33,8 +36,11 @@ export function teacherRoster(path: string, csrf: string, store: ReturnType<type
 				<label>Visningsnamn<input name="displayName" maxlength="120" value="${h(item.displayName)}"></label>
 				<button>Spara namn</button>
 			</form>
+			${accountLinks(item)}
 			<form method="post" action="${h(rosterPath)}/${item.id}/delete">
-				${csrfInput(csrf)}<button class="secondary">Ta bort från klasslistan</button>
+				${csrfInput(csrf)}
+				<input type="hidden" name="accountId" value="${item.account?.id ?? ''}">
+				<button class="secondary">Ta bort från klasslistan</button>
 			</form>
 		</article>`).join('')}
 		<h3>Lägg till namn</h3>
@@ -56,7 +62,8 @@ export function teacherRoster(path: string, csrf: string, store: ReturnType<type
 
 export async function updateRoster(
 	request: IncomingMessage, response: ServerResponse, teacherPath: string,
-	csrf: string, store: ReturnType<typeof rosterStore>, classId: number, id?: string, deleteEntry?: boolean,
+	csrf: string, store: ReturnType<typeof rosterStore>, classId: number, id: string | undefined, deleteEntry: boolean,
+	isPending: EnrollmentPending,
 ) {
 	const form = id === 'import' ? await readMultipartForm(request) : await readForm(request);
 	if (form.get('csrf') !== csrf) throw new HttpError(403, 'Formuläret har gått ut. Ladda om sidan.');
@@ -66,10 +73,14 @@ export async function updateRoster(
 		store.importEntries(classId, rosterCsv(await file.text()));
 	} else {
 		const entryId = id ? positiveId(id) : undefined;
-		const updated = deleteEntry && entryId !== undefined
-			? store.removeEntry(classId, entryId)
-			: store.saveEntry(classId, rosterName(String(form.get('name') ?? ''), String(form.get('displayName') ?? '')), entryId);
-		if (!updated) throw new HttpError(404, 'Namnet finns inte i den här klassen.');
+		if (deleteEntry && entryId !== undefined) {
+			const suppliedAccount = form.get('accountId');
+			const accountId = suppliedAccount ? positiveId(String(suppliedAccount)) : null;
+			if (accountId !== null) assertEnrollmentIdle(isPending, classId, accountId);
+			store.removeEntry(classId, entryId, accountId);
+		} else if (!store.saveEntry(classId, rosterName(String(form.get('name') ?? ''), String(form.get('displayName') ?? '')), entryId)) {
+			throw new HttpError(404, 'Namnet finns inte i den här klassen.');
+		}
 	}
 	return redirect(response, teacherPath);
 }

@@ -7,6 +7,7 @@ export type GitHub = {
 	signInUrl(state: string, codeChallenge: string): string;
 	identify(code: string, codeVerifier: string): Promise<Account>;
 	listTeams(): Promise<Team[]>;
+	listTeamMembers(teamId: number): Promise<Account[]>;
 	teamMembership(teamId: number, account: Account): Promise<Membership>;
 	organizationMembership(account: Account): Promise<Membership>;
 	addTeamMember(teamId: number, account: Account): Promise<void>;
@@ -126,6 +127,12 @@ export function createGitHub(config: GitHubConfig, origin: string): GitHub {
 		return path;
 	}
 
+	async function* teamMembers(teamId: number) {
+		const auth = await installation();
+		const path = await studentTeamPath(teamId, auth);
+		for await (const item of pages(`${path}/members`, auth.token)) yield readAccount(item);
+	}
+
 	async function membershipInOrganization(account: Account, { token, orgId }: { token: string; orgId: number }) {
 		try {
 			const membership = object(await api(`/orgs/${org}/memberships/${encodeURIComponent(account.username)}`, token));
@@ -175,11 +182,14 @@ export function createGitHub(config: GitHubConfig, origin: string): GitHub {
 			}
 			return teams;
 		},
+		async listTeamMembers(teamId) {
+			const members: Account[] = [];
+			for await (const member of teamMembers(teamId)) members.push(member);
+			return members;
+		},
 		async teamMembership(teamId, account) {
-			const auth = await installation();
-			const path = await studentTeamPath(teamId, auth);
-			for await (const item of pages(`${path}/members`, auth.token)) {
-				if (readAccount(item).id === account.id) return 'active';
+			for await (const member of teamMembers(teamId)) {
+				if (member.id === account.id) return 'active';
 			}
 			return 'none';
 		},
