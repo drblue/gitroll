@@ -26,3 +26,11 @@ Gitroll creates the SQLite database on startup. Preserve `data/` across restarts
 For development, install the pinned dev tools with `npm ci`, then run `npm run check` and `npm test`. The tests use temporary SQLite databases and simulated GitHub responses.
 
 The [MVP specification](docs/mvp.md) describes the real pilot to run before sharing a registration link with a class.
+
+## Register students
+
+Open a class on the teacher page. Add names individually or import a UTF-8 CSV with one name per line and an optional second column for the display name. The optional header is `Namn;Visningsnamn` or `Name,Display name`. Rename duplicate entries if students need more descriptive labels.
+
+Registration starts closed. Open it and share the class registration link. Students sign in to GitHub and confirm their name once. Existing organization members can join the class team, and students already in the team can open the assignments directly. Closing registration or replacing the link leaves confirmed account links usable through the class student page. The class's student team is fixed after the first confirmed registration.
+
+The team picker shows secret Classroom 50 teams with a `classroom50-` slug. Create classrooms with their student teams before adding them to Gitroll. [Classroom 50 team model](https://github.com/foundation50/classroom50/wiki/How-Classroom-50-Works#from-invitation-to-enrollment)

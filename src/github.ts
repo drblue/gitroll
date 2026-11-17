@@ -8,6 +8,8 @@ export type GitHub = {
 	identify(code: string, codeVerifier: string): Promise<Account>;
 	listTeams(): Promise<Team[]>;
 	teamMembership(teamId: number, account: Account): Promise<Membership>;
+	organizationMembership(account: Account): Promise<Membership>;
+	addTeamMember(teamId: number, account: Account): Promise<void>;
 };
 
 export type GitHubConfig = {
@@ -19,7 +21,14 @@ export type GitHubConfig = {
 	privateKey: string;
 };
 
-export class GitHubError extends Error {}
+export class GitHubError extends Error {
+	readonly status: number | undefined;
+
+	constructor(message: string, status?: number) {
+		super(message);
+		this.status = status;
+	}
+}
 
 function object(value: unknown): Record<string, unknown> {
 	if (typeof value !== 'object' || !value || Array.isArray(value)) throw new GitHubError('Unexpected GitHub response');
@@ -36,9 +45,10 @@ function readAccount(value: unknown): Account {
 	return { id, username: login };
 }
 
-function readTeam(value: unknown): Team {
-	const { id, name } = object(value);
-	if (!validId(id) || typeof name !== 'string' || !name) throw new GitHubError('Unexpected GitHub team');
+function readTeam(value: unknown): Team | undefined {
+	const { id, name, slug, privacy } = object(value);
+	if (!validId(id) || typeof name !== 'string' || !name || typeof slug !== 'string') throw new GitHubError('Unexpected GitHub team');
+	if (privacy !== 'secret' || !slug.startsWith('classroom50-') || slug === 'classroom50-') return;
 	return { id, name };
 }
 
@@ -56,18 +66,20 @@ export function createGitHub(config: GitHubConfig, origin: string): GitHub {
 		return payload + '.' + sign('RSA-SHA256', Buffer.from(payload), privateKey).toString('base64url');
 	}
 
-	async function api(path: string, token: string, method = 'GET'): Promise<unknown> {
+	async function api(path: string, token: string, method = 'GET', body?: object): Promise<unknown> {
 		const response = await fetch('https://api.github.com' + path, {
 			method,
 			headers: {
 				authorization: `Bearer ${token}`,
+				...(body && { 'content-type': 'application/json' }),
 				accept: 'application/vnd.github+json',
 				'X-GitHub-Api-Version': '2022-11-28',
 			},
+			body: body && JSON.stringify(body),
 			redirect: 'error',
 			signal: AbortSignal.timeout(10_000),
 		});
-		if (!response.ok) throw new GitHubError(`GitHub request failed (${response.status})`);
+		if (!response.ok) throw new GitHubError(`GitHub request failed (${response.status})`, response.status);
 		return response.json();
 	}
 
@@ -101,6 +113,35 @@ export function createGitHub(config: GitHubConfig, origin: string): GitHub {
 		}
 	}
 
+	async function accountById(id: number, token: string) {
+		const account = readAccount(await api(`/user/${id}`, token));
+		if (account.id !== id) throw new GitHubError('GitHub returned a different account');
+		return account;
+	}
+
+	async function studentTeamPath(teamId: number, { token, orgId }: { token: string; orgId: number }) {
+		const path = `/organizations/${orgId}/team/${teamId}`;
+		const team = readTeam(await api(path, token));
+		if (team?.id !== teamId) throw new GitHubError('The team is not a Classroom 50 student team');
+		return path;
+	}
+
+	async function membershipInOrganization(account: Account, { token, orgId }: { token: string; orgId: number }) {
+		try {
+			const membership = object(await api(`/orgs/${org}/memberships/${encodeURIComponent(account.username)}`, token));
+			const organization = object(membership.organization);
+			const member = readAccount(membership.user);
+			if (organization.id !== orgId || member.id !== account.id
+				|| (membership.state !== 'active' && membership.state !== 'pending')) {
+				throw new GitHubError('GitHub did not confirm organization membership for this account');
+			}
+			return membership.state;
+		} catch (error) {
+			if (error instanceof GitHubError && error.status === 404) return 'none';
+			throw error;
+		}
+	}
+
 	return {
 		signInUrl(state, codeChallenge) {
 			const url = new URL('https://github.com/login/oauth/authorize');
@@ -128,15 +169,32 @@ export function createGitHub(config: GitHubConfig, origin: string): GitHub {
 		async listTeams() {
 			const { token } = await installation();
 			const teams: Team[] = [];
-			for await (const item of pages(`/orgs/${org}/teams`, token)) teams.push(readTeam(item));
+			for await (const item of pages(`/orgs/${org}/teams`, token)) {
+				const team = readTeam(item);
+				if (team) teams.push(team);
+			}
 			return teams;
 		},
 		async teamMembership(teamId, account) {
-			const { token, orgId } = await installation();
-			for await (const item of pages(`/organizations/${orgId}/team/${teamId}/members`, token)) {
+			const auth = await installation();
+			const path = await studentTeamPath(teamId, auth);
+			for await (const item of pages(`${path}/members`, auth.token)) {
 				if (readAccount(item).id === account.id) return 'active';
 			}
 			return 'none';
+		},
+		async organizationMembership(account) {
+			const auth = await installation();
+			return membershipInOrganization(await accountById(account.id, auth.token), auth);
+		},
+		async addTeamMember(teamId, account) {
+			const auth = await installation();
+			const path = await studentTeamPath(teamId, auth);
+			const current = await accountById(account.id, auth.token);
+			if (await membershipInOrganization(current, auth) !== 'active') {
+				throw new GitHubError('Only active organization members can be added to the student team');
+			}
+			await api(`${path}/memberships/${encodeURIComponent(current.username)}`, auth.token, 'PUT', { role: 'member' });
 		},
 	};
 }

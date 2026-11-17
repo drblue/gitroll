@@ -8,6 +8,7 @@ export function openDatabase(path: string) {
 	const db = new DatabaseSync(path, { enableForeignKeyConstraints: true });
 	db.exec(`
 		PRAGMA journal_mode = WAL;
+		PRAGMA busy_timeout = 5000;
 		CREATE TABLE IF NOT EXISTS classes (
 			id INTEGER PRIMARY KEY AUTOINCREMENT,
 			name TEXT NOT NULL,
@@ -37,7 +38,15 @@ export function classStore(db: DatabaseSync) {
 			const owner = db.prepare('SELECT id FROM classes WHERE team_id = ?').get(teamId);
 			if (owner && owner.id !== id) throw new HttpError(409, 'Teamet används redan av en annan klass.');
 			if (id !== undefined) {
-				db.prepare('UPDATE classes SET name = ?, team_id = ? WHERE id = ?').run(name, teamId, id);
+				const updated = db.prepare(`
+					UPDATE classes SET name = ?, team_id = ? WHERE id = ? AND (
+						team_id = ? OR (
+							NOT EXISTS (SELECT 1 FROM class_registration WHERE class_id = ? AND team_locked = 1)
+							AND NOT EXISTS (SELECT 1 FROM roster_entries WHERE class_id = ? AND account_id IS NOT NULL)
+						)
+					)
+				`).run(name, teamId, id, teamId, id, id);
+				if (!updated.changes) throw new HttpError(409, 'Studentteamet kan inte bytas när en registrering har påbörjats.');
 				return id;
 			}
 			return Number(db.prepare('INSERT INTO classes (name, team_id) VALUES (?, ?)').run(name, teamId).lastInsertRowid);

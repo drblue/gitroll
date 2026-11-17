@@ -1,0 +1,151 @@
+import { randomBytes } from 'node:crypto';
+import type { DatabaseSync } from 'node:sqlite';
+import type { Account } from './github.ts';
+import { HttpError } from './http.ts';
+
+export type RegistrationAction = 'open' | 'close' | 'rotate';
+export type Registration = { token: string; open: boolean };
+
+const newRegistrationToken = () => randomBytes(32).toString('base64url');
+
+export type EnrollmentStatus = 'claimed' | 'active' | 'failed';
+export type RosterName = { name: string; displayName?: string };
+export type RosterEntry = {
+	id: number;
+	name: string;
+	displayName: string;
+	account: Account | null;
+	status: EnrollmentStatus | null;
+};
+
+type RosterRow = Omit<RosterEntry, 'account'> & { accountId: number | null; username: string | null };
+
+function entry({ accountId, username, ...row }: RosterRow): RosterEntry {
+	return { ...row, account: accountId === null || username === null ? null : { id: accountId, username } };
+}
+
+export function rosterStore(db: DatabaseSync) {
+	db.exec(`
+		CREATE TABLE IF NOT EXISTS class_registration (
+			class_id INTEGER PRIMARY KEY REFERENCES classes(id) ON DELETE CASCADE,
+			token TEXT NOT NULL UNIQUE,
+			is_open INTEGER NOT NULL DEFAULT 0 CHECK (is_open IN (0, 1)),
+			team_locked INTEGER NOT NULL DEFAULT 0 CHECK (team_locked IN (0, 1))
+		) STRICT;
+		CREATE TABLE IF NOT EXISTS roster_entries (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			class_id INTEGER NOT NULL REFERENCES classes(id) ON DELETE CASCADE,
+			name TEXT NOT NULL,
+			display_name TEXT NOT NULL COLLATE NOCASE,
+			account_id INTEGER,
+			username TEXT,
+			status TEXT,
+			CHECK ((account_id IS NULL AND username IS NULL AND status IS NULL)
+				OR (account_id IS NOT NULL AND username IS NOT NULL AND status IS NOT NULL)),
+			UNIQUE(class_id, display_name),
+			UNIQUE(class_id, account_id)
+		) STRICT;
+	`);
+	const columns = 'id, name, display_name AS displayName, account_id AS accountId, username, status';
+	const displayTaken = db.prepare('SELECT 1 FROM roster_entries WHERE class_id = ? AND display_name = ? AND id <> ?');
+
+	function nextDisplayName(classId: number, { name, displayName }: RosterName, id = 0) {
+		if (displayName) {
+			if (displayTaken.get(classId, displayName, id)) throw new HttpError(409, 'Visningsnamnet används redan i klassen.');
+			return displayName;
+		}
+		let candidate = name;
+		for (let index = 2; displayTaken.get(classId, candidate, id); index++) {
+			const suffix = ` (${index})`;
+			candidate = name.slice(0, 120 - suffix.length) + suffix;
+		}
+		return candidate;
+	}
+
+	function saveEntry(classId: number, person: RosterName, id?: number) {
+		const displayName = nextDisplayName(classId, person, id);
+		if (id === undefined) {
+			db.prepare('INSERT INTO roster_entries (class_id, name, display_name) VALUES (?, ?, ?)')
+				.run(classId, person.name, displayName);
+			return true;
+		}
+		return db.prepare('UPDATE roster_entries SET name = ?, display_name = ? WHERE class_id = ? AND id = ?')
+			.run(person.name, displayName, classId, id).changes > 0;
+	}
+
+	function registration(classId: number): Registration {
+		const select = db.prepare('SELECT token, is_open AS isOpen FROM class_registration WHERE class_id = ?');
+		let row = select.get(classId);
+		if (!row) {
+			db.prepare('INSERT OR IGNORE INTO class_registration (class_id, token) VALUES (?, ?)').run(classId, newRegistrationToken());
+			row = select.get(classId)!;
+		}
+		return { token: String(row.token), open: row.isOpen === 1 };
+	}
+
+	return {
+		registration,
+		updateRegistration(classId: number, action: RegistrationAction) {
+			registration(classId);
+			if (action === 'rotate') {
+				db.prepare('UPDATE class_registration SET token = ? WHERE class_id = ?').run(newRegistrationToken(), classId);
+			} else {
+				db.prepare('UPDATE class_registration SET is_open = ? WHERE class_id = ?').run(Number(action === 'open'), classId);
+			}
+		},
+		linkedEntry(classId: number, accountId: number): RosterEntry | undefined {
+			const row = db.prepare(`SELECT ${columns} FROM roster_entries WHERE class_id = ? AND account_id = ?`)
+				.get(classId, accountId) as RosterRow | undefined;
+			return row && entry(row);
+		},
+		claim(classId: number, token: string, entryId: number, account: Account, expectedTeamId: number) {
+			db.exec('BEGIN IMMEDIATE');
+			try {
+				const current = registration(classId);
+				const target = db.prepare('SELECT team_id AS teamId FROM classes WHERE id = ?').get(classId);
+				if (target?.teamId !== expectedTeamId) throw new HttpError(409, 'Klassen har ändrats. Ladda om sidan.');
+				if (!current.open || current.token !== token) throw new HttpError(403, 'Registreringen är stängd eller länken har bytts ut.');
+				const existing = db.prepare('SELECT id FROM roster_entries WHERE class_id = ? AND account_id = ?').get(classId, account.id);
+				if (existing) throw new HttpError(409, 'Ditt GitHub-konto har redan ett namn i klassen.');
+				const result = db.prepare(`
+					UPDATE roster_entries SET account_id = ?, username = ?, status = 'claimed'
+					WHERE class_id = ? AND id = ? AND account_id IS NULL
+				`).run(account.id, account.username, classId, entryId);
+				if (!result.changes) throw new HttpError(409, 'Namnet är inte längre tillgängligt. Ladda om sidan.');
+				db.prepare('UPDATE class_registration SET team_locked = 1 WHERE class_id = ?').run(classId);
+				db.exec('COMMIT');
+			} catch (error) {
+				db.exec('ROLLBACK');
+				throw error;
+			}
+		},
+		setStatus(classId: number, entryId: number, account: Account, status: EnrollmentStatus) {
+			db.prepare('UPDATE roster_entries SET username = ?, status = ? WHERE class_id = ? AND id = ? AND account_id = ?')
+				.run(account.username, status, classId, entryId, account.id);
+		},
+		availableEntries(classId: number): RosterEntry[] {
+			const rows = db.prepare(`SELECT ${columns} FROM roster_entries WHERE class_id = ? AND account_id IS NULL ORDER BY display_name, id`)
+				.all(classId) as RosterRow[];
+			return rows.map(entry);
+		},
+		entries(classId: number): RosterEntry[] {
+			const rows = db.prepare(`SELECT ${columns} FROM roster_entries WHERE class_id = ? ORDER BY display_name, id`)
+				.all(classId) as RosterRow[];
+			return rows.map(entry);
+		},
+		saveEntry,
+		removeEntry(classId: number, id: number) {
+			return db.prepare('DELETE FROM roster_entries WHERE class_id = ? AND id = ?').run(classId, id).changes > 0;
+		},
+		importEntries(classId: number, names: RosterName[]) {
+			db.exec('BEGIN IMMEDIATE');
+			try {
+				for (const name of names) saveEntry(classId, name);
+				db.exec('COMMIT');
+			} catch (error) {
+				db.exec('ROLLBACK');
+				throw error;
+			}
+		},
+	};
+}

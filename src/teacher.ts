@@ -1,6 +1,8 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { classStore, Assignment, Class } from './database.ts';
 import type { GitHub, Team } from './github.ts';
+import type { rosterStore } from './roster.ts';
+import { teacherRegistration, teacherRoster, updateRoster } from './teacher-roster.ts';
 import { csrfInput, escapeHtml as h, HttpError, page, positiveId, readForm, redirect } from './http.ts';
 
 function teamSelect(teams: Team[], selected?: number): string {
@@ -50,8 +52,25 @@ function assignmentUrl(form: URLSearchParams): string {
 
 export async function handleTeacher(
 	request: IncomingMessage, response: ServerResponse, path: string,
-	accountName: string, csrf: string, store: ReturnType<typeof classStore>, github: GitHub,
+	accountName: string, csrf: string, store: ReturnType<typeof classStore>, github: GitHub, roster: ReturnType<typeof rosterStore>,
 ) {
+	const rosterMatch = /^\/teacher\/classes\/(\d+)\/roster(?:\/(import|(\d+)(\/delete)?))?$/.exec(path);
+	if (request.method === 'POST' && rosterMatch) {
+		const classId = positiveId(rosterMatch[1]);
+		if (!store.find(classId)) throw new HttpError(404, 'Klassen finns inte.');
+		return updateRoster(request, response, `/teacher/classes/${classId}`, csrf, roster, classId, rosterMatch[2] === 'import' ? 'import' : rosterMatch[3], !!rosterMatch[4]);
+	}
+	const registrationMatch = /^\/teacher\/classes\/(\d+)\/registration$/.exec(path);
+	if (request.method === 'POST' && registrationMatch) {
+		const classId = positiveId(registrationMatch[1]);
+		if (!store.find(classId)) throw new HttpError(404, 'Klassen finns inte.');
+		const form = await readForm(request);
+		if (form.get('csrf') !== csrf) throw new HttpError(403, 'Formuläret har gått ut. Ladda om sidan.');
+		const action = form.get('action');
+		if (action !== 'open' && action !== 'close' && action !== 'rotate') throw new HttpError(400, 'Välj en registreringsåtgärd.');
+		roster.updateRegistration(classId, action);
+		return redirect(response, `/teacher/classes/${classId}`);
+	}
 	const classMatch = /^\/teacher\/classes\/(\d+)(?:\/(assignments)(?:\/(\d+)(\/delete)?)?)?$/.exec(path);
 	const current = classMatch ? store.find(positiveId(classMatch[1])) : undefined;
 	if (classMatch && !current) throw new HttpError(404, 'Klassen finns inte.');
@@ -75,6 +94,8 @@ export async function handleTeacher(
 		return page(response, 200, current.name, `
 			<p><a href="/teacher">Alla klasser</a> · <a href="/classes/${current.id}">Öppna klassens elevsida</a></p>
 			<section><h2>Klassinställningar</h2>${classForm(teacherPath, csrf, teams, current)}</section>
+			${teacherRegistration(teacherPath, csrf, current.id, roster.registration(current.id))}
+			${teacherRoster(teacherPath, csrf, roster, current.id)}
 			<section><h2>Uppgifter</h2>
 				${assignments.length ? assignments.map((item) => `<article>${assignmentForm(teacherPath + '/assignments', csrf, item)}</article>`).join('') : '<p>Klassen har inga uppgifter ännu.</p>'}
 				<h3>Ny uppgift</h3>${assignmentForm(teacherPath + '/assignments', csrf)}
