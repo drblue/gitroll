@@ -1,0 +1,64 @@
+import type { IncomingMessage, ServerResponse } from 'node:http';
+
+export class HttpError extends Error {
+	status: number;
+
+	constructor(status: number, message: string) {
+		super(message);
+		this.status = status;
+	}
+}
+
+export function escapeHtml(value: string | number): string {
+	return String(value).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
+		.replaceAll('"', '&quot;').replaceAll("'", '&#39;');
+}
+
+export function page(response: ServerResponse, status: number, title: string, content: string) {
+	response.writeHead(status, { 'Content-Type': 'text/html; charset=utf-8' });
+	response.end(`<!doctype html>
+<html lang="sv">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>${escapeHtml(title)} – Gitroll</title>
+	<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+	<header><a href="/">Gitroll</a></header>
+	<main><h1>${escapeHtml(title)}</h1>${content}</main>
+</body>
+</html>`);
+}
+
+export function redirect(response: ServerResponse, location: string, status = 303) {
+	response.writeHead(status, { location });
+	response.end();
+}
+
+export async function readForm(request: IncomingMessage): Promise<URLSearchParams> {
+	if (request.headers['content-type']?.split(';', 1)[0] !== 'application/x-www-form-urlencoded') {
+		throw new HttpError(415, 'Formuläret kunde inte läsas.');
+	}
+	const chunks: Buffer[] = [];
+	let size = 0;
+	for await (const chunk of request.iterator({ destroyOnReturn: false })) {
+		size += chunk.length;
+		if (size > 256 * 1024) {
+			request.resume();
+			throw new HttpError(413, 'Formuläret är för stort.');
+		}
+		chunks.push(chunk);
+	}
+	return new URLSearchParams(Buffer.concat(chunks).toString('utf8'));
+}
+
+export function csrfInput(csrf: string): string {
+	return `<input type="hidden" name="csrf" value="${escapeHtml(csrf)}">`;
+}
+
+export function positiveId(value: string | null): number {
+	const id = Number(value);
+	if (!value || !/^\d+$/.test(value) || !Number.isSafeInteger(id) || id < 1) throw new HttpError(400, 'Ogiltigt ID.');
+	return id;
+}
