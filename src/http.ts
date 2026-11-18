@@ -21,11 +21,11 @@ export function page(response: ServerResponse, status: number, title: string, co
 <head>
 	<meta charset="utf-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1">
-	<title>${escapeHtml(title)} – Gitroll</title>
+	<title>${escapeHtml(title)} – Git Invited</title>
 	<link rel="stylesheet" href="/style.css">
 </head>
 <body>
-	<header><a href="/">Gitroll</a></header>
+	<header><a href="/">Git Invited</a></header>
 	<main><h1>${escapeHtml(title)}</h1>${content}</main>
 </body>
 </html>`);

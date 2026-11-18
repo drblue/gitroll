@@ -1,0 +1,25 @@
+services:
+  app:
+    build: .
+    image: git-invited:local
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      GITROLL_HOST: 0.0.0.0
+      GITROLL_PORT: "3000"
+      GITROLL_DATABASE: /app/data/git-invited.sqlite
+      GITHUB_PRIVATE_KEY_PATH: /run/secrets/github-app.pem
+    ports:
+      - "127.0.0.1:${GIT_INVITED_HOST_PORT:-4396}:3000"
+    volumes:
+      - type: bind
+        source: ./data
+        target: /app/data
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./.secrets/github-app.pem
+        target: /run/secrets/github-app.pem
+        read_only: true
+        bind:
+          create_host_path: false

@@ -7,8 +7,8 @@ import { signInLink } from './session.ts';
 export function studentSignIn(response: ServerResponse, className: string, next: string) {
 	return page(response, 401, className, `
 		<p>Sign in to open your class assignments.</p>
-		<p>Gitroll uses your public GitHub profile to verify your username and account ID. It cannot read or change your private repository contents.</p>
-		<p>If you need an invitation, Gitroll sends it using its own access to the course organization.</p>
+		<p>Git Invited uses your public GitHub profile to verify your username and account ID. It cannot read or change your private repository contents.</p>
+		<p>If you need an invitation, Git Invited sends it using its own access to the course organization.</p>
 		<a href="${h(signInLink(next))}">Sign in with GitHub</a>`);
 }
 
@@ -34,7 +34,7 @@ export function studentRoster(response: ServerResponse, className: string, path:
 export function studentRegistrationStatus(response: ServerResponse, current: Class, entry: RosterEntry, csrf: string, invitationUrl: string) {
 	const instructions = entry.status === 'pending'
 		? `<p>Accept the <a href="${h(invitationUrl)}">invitation on GitHub</a> using the same account. You can also use the link in GitHub’s invitation email. Then return here and select <strong>Check again</strong>.</p>`
-		: '<p>Gitroll could not verify your membership in this class’s student team. Try again or contact your teacher.</p>';
+		: '<p>Git Invited could not verify your membership in this class’s student team. Try again or contact your teacher.</p>';
 	return page(response, 200, current.name, `<p>You selected <strong>${h(entry.displayName)}</strong>. Your choice is saved.</p>
 		${instructions}
 		<form method="post" action="/classes/${current.id}/check">

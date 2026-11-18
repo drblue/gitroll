@@ -4,7 +4,7 @@ import { createApp } from './app.ts';
 
 function required(name: string): string {
 	const value = process.env[name]?.trim();
-	if (!value) throw new Error(`Set ${name} in .env before starting Gitroll.`);
+	if (!value) throw new Error(`Set ${name} in .env before starting Git Invited.`);
 	return value;
 }
 
@@ -50,10 +50,10 @@ function start() {
 		github: { organization, appId, installationId, clientId, clientSecret, privateKey },
 	});
 	server.on('error', (error) => {
-		console.error(`Could not start Gitroll: ${error.message}`);
+		console.error(`Could not start Git Invited: ${error.message}`);
 		process.exitCode = 1;
 	});
-	server.listen(port, host, () => console.log(`Gitroll is listening at ${origin.origin}.`));
+	server.listen(port, host, () => console.log(`Git Invited is listening at ${origin.origin}.`));
 	for (const signal of ['SIGTERM', 'SIGINT'] as const) {
 		process.once(signal, () => server.close());
 	}
@@ -62,6 +62,6 @@ function start() {
 try {
 	start();
 } catch (error) {
-	console.error(error instanceof Error ? error.message : 'Could not start Gitroll.');
+	console.error(error instanceof Error ? error.message : 'Could not start Git Invited.');
 	process.exitCode = 1;
 }

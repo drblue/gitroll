@@ -54,7 +54,7 @@ export function createApp(config: AppConfig, options: { github?: GitHub } = {}) 
 			return sessions.end(request, response);
 		}
 		if (path === '/') {
-			return page(response, 200, 'Gitroll', '<p>Use the link your teacher shared to open your class assignments.</p><a href="/teacher">Teacher dashboard</a>');
+			return page(response, 200, 'Git Invited', '<p>Use the link your teacher shared to open your class assignments.</p><a href="/teacher">Teacher dashboard</a>');
 		}
 		if (path === '/teacher' || path.startsWith('/teacher/')) {
 			if (!session) {
@@ -136,7 +136,7 @@ export function createApp(config: AppConfig, options: { github?: GitHub } = {}) 
 			if (response.headersSent) return response.destroy();
 			const status = error instanceof HttpError ? error.status : error instanceof GitHubError ? 502 : 500;
 			const message = error instanceof HttpError ? error.message : status === 502 ? 'GitHub did not respond. Try again.' : 'Something went wrong. Try again.';
-			page(response, status, 'Gitroll', `<p>${h(message)}</p>`);
+			page(response, status, 'Git Invited', `<p>${h(message)}</p>`);
 		});
 	});
 	server.once('close', () => db.close());
