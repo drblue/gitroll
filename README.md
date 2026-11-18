@@ -4,13 +4,16 @@ Gitroll helps teachers give students in a GitHub organization access to their Cl
 
 ## Configure the GitHub App
 
-1. With a GitHub organization owner, [register a GitHub App](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/registering-a-github-app) with the homepage `http://localhost:3000` and callback URL `http://localhost:3000/auth/callback` for a local run. Use the same origin in Gitroll and in the browser.
-2. In the app settings, grant **Organization permissions → Members → Read and write**. Gitroll does not need repository permissions or webhooks. Leave **Request user authorization (OAuth) during installation** off.
-3. Make the app [public](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/making-a-github-app-public-or-private) so students outside the owning organization can authorize it. Install it in the organization Gitroll will serve. Students authorize Gitroll for sign-in; they do not install it.
-4. Note the app ID, the organization installation ID (shown in the installation settings URL), and the client ID. Generate a client secret and a private key, and keep both local. Gitroll uses the user token to read the signed-in account and the verified organization installation for team operations.
-5. Find the numeric GitHub ID of each approved teacher, for example in the `id` field returned by the [Get a user endpoint](https://docs.github.com/en/rest/users/users#get-a-user). Do not put usernames in the allowlist.
+1. As a GitHub organization owner, [register a GitHub App](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/registering-a-github-app) for sending invitations and managing student team membership.
+2. Grant **Organization permissions → Members → Read and write**. Leave repository permissions, webhooks, and **Request user authorization (OAuth) during installation** off. This app can be private when the organization owns it.
+3. Install it in the organization Gitroll will serve. Set `GITHUB_APP_ID` and `GITHUB_INSTALLATION_ID` from the app and installation settings. Generate a private key and set `GITHUB_PRIVATE_KEY_PATH` to the local PEM file.
+4. Set `TEACHER_GITHUB_IDS` to the numeric GitHub IDs of approved teachers. Find the ID in the [Get a user endpoint](https://docs.github.com/en/rest/users/users#get-a-user).
 
-GitHub shows **Act on your behalf** when a user authorizes a GitHub App. Gitroll uses the user token once to verify the GitHub username and account ID and does not store the token. The app has no permission to read or change private repository contents. It sends invitations using its organization installation. [How GitHub App authorization works](https://docs.github.com/en/apps/using-github-apps/authorizing-github-apps#about-github-apps-acting-on-your-behalf)
+## Configure GitHub sign-in
+
+[Register a separate GitHub OAuth App](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/creating-an-oauth-app) dedicated to Gitroll sign-in. Set its homepage to the Gitroll origin and its authorization callback to that origin followed by `/auth/callback`, for example `http://localhost:3000/auth/callback` for a local run. Put its client ID and secret in `GITHUB_OAUTH_CLIENT_ID` and `GITHUB_OAUTH_CLIENT_SECRET`.
+
+Gitroll requests no OAuth scopes and accepts only an OAuth App token with no scopes. It uses the token once to read the signed-in account's public identity and does not store it. The separate GitHub App installation handles invitations. [GitHub OAuth scopes](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/scopes-for-oauth-apps)
 
 ## Run locally
 

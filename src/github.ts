@@ -158,7 +158,7 @@ export function createGitHub(config: GitHubConfig, origin: string): GitHub {
 		signInUrl(state, codeChallenge) {
 			const url = new URL('https://github.com/login/oauth/authorize');
 			url.search = new URLSearchParams({
-				client_id: config.clientId, redirect_uri: callback, state,
+				client_id: config.clientId, redirect_uri: callback, state, scope: '',
 				code_challenge: codeChallenge, code_challenge_method: 'S256',
 			}).toString();
 			return url.href;
@@ -174,8 +174,10 @@ export function createGitHub(config: GitHubConfig, origin: string): GitHub {
 				redirect: 'error',
 				signal: AbortSignal.timeout(10_000),
 			});
-			const token = exchange.ok ? object(await exchange.json()).access_token : null;
-			if (typeof token !== 'string' || !token) throw new GitHubError('GitHub sign-in was not verified');
+			const { access_token: token, scope } = exchange.ok ? object(await exchange.json()) : {};
+			if (typeof token !== 'string' || !token.startsWith('gho_') || scope !== '') {
+				throw new GitHubError('GitHub sign-in requires a scope-free OAuth App token');
+			}
 			return readAccount(await api('/user', token));
 		},
 		async listTeams() {

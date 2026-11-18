@@ -34,8 +34,8 @@ function start() {
 	numericId('GITHUB_APP_ID', appId);
 	numericId('GITHUB_INSTALLATION_ID', installationId);
 	const databasePath = resolve(process.env.GITROLL_DATABASE ?? 'data/gitroll.sqlite');
-	const clientId = required('GITHUB_CLIENT_ID');
-	const clientSecret = required('GITHUB_CLIENT_SECRET');
+	const clientId = required('GITHUB_OAUTH_CLIENT_ID');
+	const clientSecret = required('GITHUB_OAUTH_CLIENT_SECRET');
 	const keyPath = required('GITHUB_PRIVATE_KEY_PATH');
 	let privateKey: string;
 	try {

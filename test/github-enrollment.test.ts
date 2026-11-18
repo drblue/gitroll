@@ -3,6 +3,31 @@ import { generateKeyPairSync } from 'node:crypto';
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import { createClass, setup, teacherBrowser } from './helpers.ts';
+import { createGitHub } from '../src/github.ts';
+
+test('GitHub sign-in requests no scopes and rejects tokens with additional access', async (t) => {
+	const { privateKey } = generateKeyPairSync('rsa', {
+		modulusLength: 2048,
+		privateKeyEncoding: { format: 'pem', type: 'pkcs8' },
+		publicKeyEncoding: { format: 'pem', type: 'spki' },
+	});
+	const github = createGitHub({
+		organization: 'course-org', appId: '1', installationId: '2',
+		clientId: 'oauth-client', clientSecret: 'oauth-secret', privateKey,
+	}, 'http://localhost:3000');
+	const url = new URL(github.signInUrl('state', 'challenge'));
+	assert.equal(url.searchParams.get('client_id'), 'oauth-client');
+	assert.equal(url.searchParams.get('scope'), '');
+
+	let response = { access_token: 'gho_test', scope: 'repo' };
+	t.mock.method(globalThis, 'fetch', async (input: Parameters<typeof fetch>[0]) => {
+		assert.equal(String(input), 'https://github.com/login/oauth/access_token');
+		return Response.json(response);
+	});
+	await assert.rejects(github.identify('code', 'verifier'), /scope-free OAuth App token/);
+	response = { access_token: 'ghu_test', scope: '' };
+	await assert.rejects(github.identify('code', 'verifier'), /scope-free OAuth App token/);
+});
 
 async function runEnrollment(t: TestContext, startsOutside: boolean, revokeBeforeAcceptance = false) {
 	const { privateKey } = generateKeyPairSync('rsa', {
@@ -27,11 +52,13 @@ async function runEnrollment(t: TestContext, startsOutside: boolean, revokeBefor
 		if (url.hostname === '127.0.0.1') return localFetch(input, options);
 		assert(['github.com', 'api.github.com'].includes(url.hostname));
 		if (url.pathname === '/login/oauth/access_token') {
-			return Response.json({ access_token: new URLSearchParams(String(options?.body)).get('code') });
+			const form = new URLSearchParams(String(options?.body));
+			assert.equal(form.get('client_id'), 'client');
+			return Response.json({ access_token: `gho_${form.get('code')}`, scope: '' });
 		}
 		if (url.pathname === '/user') {
 			const token = new Headers(options?.headers).get('authorization');
-			return Response.json(token === 'Bearer 42' ? { id: 42, login: 'teacher' } : { id: 21, login: 'old-login' });
+			return Response.json(token === 'Bearer gho_42' ? { id: 42, login: 'teacher' } : { id: 21, login: 'old-login' });
 		}
 		if (url.pathname === '/orgs/course-org/installation') return Response.json({ id: 2, account: organization });
 		if (url.pathname === '/app/installations/2/access_tokens') {

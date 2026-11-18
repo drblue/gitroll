@@ -7,7 +7,7 @@ import { signInLink } from './session.ts';
 export function studentSignIn(response: ServerResponse, className: string, next: string) {
 	return page(response, 401, className, `
 		<p>Sign in to open your class assignments.</p>
-		<p>Gitroll uses sign-in to verify your GitHub username and account ID. Gitroll has no permission to read or change your private repository contents.</p>
+		<p>Gitroll uses your public GitHub profile to verify your username and account ID. It cannot read or change your private repository contents.</p>
 		<p>If you need an invitation, Gitroll sends it using its own access to the course organization.</p>
 		<a href="${h(signInLink(next))}">Sign in with GitHub</a>`);
 }
