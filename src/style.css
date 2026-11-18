@@ -85,22 +85,8 @@ body {
 .brand { letter-spacing: -.035em; font-size: 1.2rem; }
 
 .brand-mark {
-	position: relative;
 	display: block;
-	width: 1.5rem;
-	height: 1.5rem;
 	flex: none;
-	background: var(--accent);
-	border-radius: .32rem;
-}
-
-.brand-mark::after {
-	content: "";
-	position: absolute;
-	inset: .37rem .42rem .44rem;
-	border: solid var(--on-accent);
-	border-width: 0 0 .13rem .13rem;
-	transform: rotate(-45deg);
 }
 
 .header-link, .back-link, .muted, .account-name { color: var(--muted); }

@@ -32,6 +32,7 @@ export function createApp(config: AppConfig, options: { github?: GitHub } = {}) 
 	const enrollment = createEnrollment(github, classes, roster, invitations, access);
 	const invitationUrl = `https://github.com/orgs/${encodeURIComponent(config.github.organization)}/invitation`;
 	const css = readFileSync(new URL('./style.css', import.meta.url));
+	const logo = readFileSync(new URL('./logo.png', import.meta.url));
 
 	async function handle(request: IncomingMessage, response: ServerResponse) {
 		const url = new URL(request.url ?? '/', config.origin);
@@ -40,6 +41,11 @@ export function createApp(config: AppConfig, options: { github?: GitHub } = {}) 
 		if (request.method === 'GET' && path === '/style.css') {
 			response.writeHead(200, { 'Content-Type': 'text/css; charset=utf-8' });
 			response.end(css);
+			return;
+		}
+		if (request.method === 'GET' && path === '/logo.png') {
+			response.writeHead(200, { 'Content-Type': 'image/png' });
+			response.end(logo);
 			return;
 		}
 		if (request.method === 'GET' && path === '/auth/github') {
@@ -131,7 +137,7 @@ export function createApp(config: AppConfig, options: { github?: GitHub } = {}) 
 		response.setHeader('Cache-Control', 'no-store');
 		response.setHeader('Referrer-Policy', 'no-referrer');
 		response.setHeader('X-Content-Type-Options', 'nosniff');
-		response.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
+		response.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
 		void handle(request, response).catch((error: unknown) => {
 			if (response.headersSent) return response.destroy();
 			const status = error instanceof HttpError ? error.status : error instanceof GitHubError ? 502 : 500;

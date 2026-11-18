@@ -28,11 +28,12 @@ export function page(
 	<meta name="site-kind" content="software">
 	<meta name="description" content="Class registration and Classroom 50 access.">
 	<title>${escapeHtml(title === 'Git Invited' ? title : title + ' – Git Invited')}</title>
+	<link rel="icon" type="image/png" href="/logo.png">
 	<link rel="stylesheet" href="/style.css">
 </head>
 <body class="${layout}">
 	<a class="skip-link" href="#main">Skip to content</a>
-	<header class="site-header"><div class="shell"><a class="brand" href="/"><span aria-hidden="true" class="brand-mark"></span>Git Invited</a>
+	<header class="site-header"><div class="shell"><a class="brand" href="/"><img class="brand-mark" src="/logo.png" alt="" width="28" height="28">Git Invited</a>
 		${layout === 'workspace' ? '<a class="header-link" href="/teacher">Teacher dashboard</a>' : ''}
 	</div></header>
 	<main id="main" class="shell" tabindex="-1"><div class="page-heading" data-enter><h1>${escapeHtml(title)}</h1></div>${content}</main>
