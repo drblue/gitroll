@@ -46,7 +46,9 @@ export function studentRegistrationStatus(response: ServerResponse, current: Cla
 		<p class="muted">You selected <strong>${h(entry.displayName)}</strong> with <strong>@${h(entry.account?.username ?? '')}</strong>.</p>
 		${pending ? `<p>Accept the invitation with the same GitHub account. Then return here to check your class membership.</p>
 		<a class="button" href="${h(invitationUrl)}">Open invitation on GitHub <span aria-hidden="true">↗</span></a>`
-			: '<p>Git Invited could not verify your membership in this class’s student team. Try again or contact your teacher.</p>'}
+			: entry.status === 'claimed'
+				? '<p>Your GitHub account is linked. Select Check again to complete your enrollment.</p>'
+				: '<p>Git Invited could not verify your membership in this class’s student team. Try again or contact your teacher.</p>'}
 		<form class="row-actions" method="post" action="/classes/${current.id}/check">
 			${csrfInput(csrf)}
 			<button${pending ? ' class="secondary"' : ''}>Check again</button>

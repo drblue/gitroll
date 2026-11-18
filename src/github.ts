@@ -6,6 +6,7 @@ export type Membership = 'active' | 'pending' | 'none';
 export type GitHub = {
 	signInUrl(state: string, codeChallenge: string): string;
 	identify(code: string, codeVerifier: string): Promise<Account>;
+	lookupAccount(username: string): Promise<Account | undefined>;
 	listTeams(): Promise<Team[]>;
 	listTeamMembers(teamId: number): Promise<Account[]>;
 	teamMembership(teamId: number, account: Account): Promise<Membership>;
@@ -179,6 +180,18 @@ export function createGitHub(config: GitHubConfig, origin: string): GitHub {
 				throw new GitHubError('GitHub sign-in requires a scope-free OAuth App token');
 			}
 			return readAccount(await api('/user', token));
+		},
+		async lookupAccount(username) {
+			const { token } = await installation();
+			try {
+				const user = object(await api(`/users/${encodeURIComponent(username)}`, token));
+				if (user.type !== 'User') return;
+				const account = readAccount(user);
+				return account.username.toLowerCase() === username.toLowerCase() ? account : undefined;
+			} catch (error) {
+				if (error instanceof GitHubError && error.status === 404) return;
+				throw error;
+			}
 		},
 		async listTeams() {
 			const { token } = await installation();

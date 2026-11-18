@@ -6,7 +6,7 @@ import type { Account } from './github.ts';
 import type { EnrollmentStatus, Registration, RosterEntry, rosterStore } from './roster.ts';
 
 const labels: Record<EnrollmentStatus, string> = {
-	claimed: 'Name selected',
+	claimed: 'Account linked',
 	pending: 'GitHub invitation pending',
 	active: 'Class member',
 	failed: 'Registration incomplete',
@@ -64,7 +64,7 @@ export function teacherRoster(
 			${item.account && !revoked && !active ? `<form class="row-actions" method="post" action="${h(rosterPath)}/${item.id}/retry">
 				${csrfInput(csrf)}
 				<input type="hidden" name="accountId" value="${item.account.id}">
-				<button class="secondary">Retry registration</button>
+				<button class="secondary">${item.status === 'claimed' ? 'Complete registration' : 'Retry registration'}</button>
 			</form>` : ''}
 			<form class="stack" method="post" action="${h(rosterPath)}/${item.id}">
 				${csrfInput(csrf)}

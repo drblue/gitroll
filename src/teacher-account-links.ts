@@ -89,13 +89,19 @@ export async function accountLinkControls(
 		</details>`,
 		forRow(entry: RosterEntry) {
 			const account = entry.account;
-			if (!account) return '';
+			if (!account) return `<form class="stack" method="post" action="${h(path)}/roster/${entry.id}/link">
+				${csrfInput(csrf)}
+				<input type="hidden" name="teamId" value="${current.teamId}">
+				<input type="hidden" name="nameRevision" value="${entry.nameRevision}">
+				<label>GitHub username<input name="username" maxlength="40" autocomplete="off" autocapitalize="none" spellcheck="false" required></label>
+				<button>Link GitHub account</button>
+			</form>`;
 			const move = !isRevoked(account) && available.length && activeAccounts?.has(account.id) ? linkForm(account, 'Move account', entry.id) : '';
 			return `${move}${isRevoked(account) ? '' : accessForm(account, 'revoke', 'Revoke access')}
 				<form class="row-actions" method="post" action="${h(path)}/roster/${entry.id}/unlink">
 					${csrfInput(csrf)}
 					<input type="hidden" name="accountId" value="${account.id}">
-					<button class="secondary">Reset account link</button>
+					<button class="secondary">Remove GitHub link</button>
 				</form>`;
 		},
 	};
@@ -117,7 +123,34 @@ export async function updateAccountLink(
 	if (!member) throw new HttpError(409, 'This account is not an active member of the class’s student team.');
 	assertClassAccess(access, current.id, accountId);
 	assertEnrollmentIdle(isPending, current.id, accountId);
-	roster.linkMember(current.id, current.teamId, entryId, member, sourceEntryId);
+	roster.linkAccount(current.id, current.teamId, entryId, member, { sourceEntryId });
+	return redirect(response, `/teacher/classes/${current.id}`);
+}
+
+export async function linkAccountByUsername(
+	request: IncomingMessage, response: ServerResponse, csrf: string, github: GitHub,
+	roster: ReturnType<typeof rosterStore>, current: Class, entryId: number, isPending: EnrollmentPending,
+	access: ReturnType<typeof classAccessStore>,
+) {
+	const form = await readForm(request, csrf);
+	if (positiveId(form.get('teamId')) !== current.teamId) throw new HttpError(409, 'The student team has changed. Reload the page.');
+	const nameRevision = positiveId(form.get('nameRevision'));
+	const entry = roster.entry(current.id, entryId);
+	if (!entry || entry.account || entry.nameRevision !== nameRevision) throw new HttpError(409, 'The roster has changed. Reload the page.');
+	const username = form.get('username')?.trim().replace(/^@/, '') ?? '';
+	if (!/^[a-z\d](?:[a-z\d-]{0,37}[a-z\d])?$/i.test(username)) throw new HttpError(400, 'Enter a valid GitHub username.');
+	const account = await github.lookupAccount(username).catch(() => {
+		throw new HttpError(502, 'GitHub could not look up that username. Try again.');
+	});
+	if (!account) throw new HttpError(404, 'No GitHub user was found with that username.');
+	const membership = await github.teamMembership(current.teamId, account).catch(() => {
+		throw new HttpError(502, 'GitHub could not verify class membership. Try again.');
+	});
+	assertClassAccess(access, current.id, account.id);
+	assertEnrollmentIdle(isPending, current.id, account.id);
+	roster.linkAccount(current.id, current.teamId, entryId, account, {
+		nameRevision, status: membership === 'active' ? 'active' : 'claimed',
+	});
 	return redirect(response, `/teacher/classes/${current.id}`);
 }
 

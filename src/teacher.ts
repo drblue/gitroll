@@ -4,7 +4,7 @@ import type { GitHub, Team } from './github.ts';
 import { assertClassAccess, type createClassAccess } from './class-access.ts';
 import type { createEnrollment } from './enrollment.ts';
 import type { rosterStore } from './roster.ts';
-import { accountLinkControls, resetAccountLink, updateAccountLink } from './teacher-account-links.ts';
+import { accountLinkControls, linkAccountByUsername, resetAccountLink, updateAccountLink } from './teacher-account-links.ts';
 import { teacherRegistration, teacherRoster, updateRoster } from './teacher-roster.ts';
 import { csrfInput, escapeHtml as h, HttpError, page, positiveId, readForm, redirect } from './http.ts';
 
@@ -95,11 +95,15 @@ export async function handleTeacher(
 		if (!current) throw new HttpError(404, 'Class not found.');
 		return updateAccountLink(request, response, csrf, github, roster, current, positiveId(accountLinkMatch[2]), enrollment.isPending, access);
 	}
-	const resetMatch = /^\/teacher\/classes\/(\d+)\/roster\/(\d+)\/unlink$/.exec(path);
-	if (request.method === 'POST' && resetMatch) {
-		const classId = positiveId(resetMatch[1]);
-		if (!store.find(classId)) throw new HttpError(404, 'Class not found.');
-		return resetAccountLink(request, response, csrf, roster, classId, positiveId(resetMatch[2]), enrollment.isPending);
+	const rowLinkMatch = /^\/teacher\/classes\/(\d+)\/roster\/(\d+)\/(link|unlink)$/.exec(path);
+	if (request.method === 'POST' && rowLinkMatch) {
+		const current = store.find(positiveId(rowLinkMatch[1]));
+		if (!current) throw new HttpError(404, 'Class not found.');
+		const entryId = positiveId(rowLinkMatch[2]);
+		if (rowLinkMatch[3] === 'link') {
+			return linkAccountByUsername(request, response, csrf, github, roster, current, entryId, enrollment.isPending, access);
+		}
+		return resetAccountLink(request, response, csrf, roster, current.id, entryId, enrollment.isPending);
 	}
 	const rosterMatch = /^\/teacher\/classes\/(\d+)\/roster(?:\/(import|(\d+)(\/delete)?))?$/.exec(path);
 	if (request.method === 'POST' && rosterMatch) {

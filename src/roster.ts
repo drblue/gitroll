@@ -145,18 +145,24 @@ export function rosterStore(db: DatabaseSync) {
 				db.prepare('UPDATE class_registration SET team_locked = 1 WHERE class_id = ?').run(classId);
 			});
 		},
-		linkMember(classId: number, teamId: number, entryId: number, account: Account, sourceEntryId?: number) {
+		linkAccount(classId: number, teamId: number, entryId: number, account: Account, options: {
+			sourceEntryId?: number;
+			nameRevision?: number;
+			status?: 'active' | 'claimed';
+		} = {}) {
+			const { sourceEntryId, nameRevision, status = 'active' } = options;
 			writeTransaction(db, () => {
 				if (sourceEntryId !== undefined) {
 					if (entryId === sourceEntryId) throw new HttpError(400, 'Select another name from the class roster.');
 					unlinkMember(classId, sourceEntryId, account.id);
 				}
 				const updated = db.prepare(`
-					UPDATE roster_entries SET account_id = ?, username = ?, status = 'active'
+					UPDATE roster_entries SET account_id = ?, username = ?, status = ?
 					WHERE class_id = ? AND id = ? AND account_id IS NULL
+						AND name_revision = COALESCE(?, name_revision)
 						AND EXISTS (SELECT 1 FROM classes WHERE id = ? AND team_id = ?)
 						AND NOT EXISTS (SELECT 1 FROM roster_entries WHERE class_id = ? AND account_id = ?)
-				`).run(account.id, account.username, classId, entryId, classId, teamId, classId, account.id);
+				`).run(account.id, account.username, status, classId, entryId, nameRevision ?? null, classId, teamId, classId, account.id);
 				if (!updated.changes) throw new HttpError(409, 'The roster has changed. Reload the page.');
 			});
 		},

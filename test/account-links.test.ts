@@ -10,6 +10,37 @@ function rosterRow(html: string, displayName: string) {
 	return { row, path, id: path.split('/').at(-1)! };
 }
 
+test('a teacher can enter and remove a GitHub username without changing team access', async (t) => {
+	const app = await setup(t, {
+		lookupAccount: async (username) => username.toLowerCase() === 'student-21' ? { id: 21, username: 'Student-21' } : undefined,
+	});
+	const teacher = await teacherBrowser(app);
+	const path = await createClass(teacher, 'Frontend', '20');
+	const csrf = await teacher.csrf(path);
+	await teacher.request(path + '/roster', { csrf, name: 'Alex' });
+	await teacher.request(path + '/roster', { csrf, name: 'Robin' });
+	const html = () => teacher.request(path).then((response) => response.text());
+	const page = await html();
+	const alex = rosterRow(page, 'Alex');
+	const robin = rosterRow(page, 'Robin');
+	assert.match(alex.row, /GitHub username/);
+	const fields = { csrf, teamId: '20', nameRevision: '1', username: ' @student-21 ' };
+	assert.equal((await teacher.request(alex.path + '/link', { ...fields, username: 'https://github.com/student-21' })).status, 400);
+	assert.equal((await teacher.request(alex.path + '/link', { ...fields, username: 'unknown' })).status, 404);
+	assert.equal((await teacher.request(alex.path + '/link', { ...fields, nameRevision: '2' })).status, 409);
+	assert.equal((await teacher.request(alex.path + '/link', fields)).status, 303);
+	assert.match(rosterRow(await html(), 'Alex').row, /@Student-21[\s\S]*Account linked[\s\S]*Remove GitHub link/);
+	assert.equal((await teacher.request(robin.path + '/link', fields)).status, 409);
+	const student = app.browser();
+	const studentPath = path.replace('/teacher', '');
+	await student.signIn(21, studentPath);
+	assert.match(await (await student.request(studentPath)).text(), /Your GitHub account is linked/);
+	assert.equal((await teacher.request(alex.path + '/unlink', { csrf, accountId: '21' })).status, 303);
+	assert.match(rosterRow(await html(), 'Alex').row, /Not registered/);
+	assert.equal((await teacher.request(robin.path + '/link', fields)).status, 303);
+	assert.match(rosterRow(await html(), 'Robin').row, /@Student-21/);
+});
+
 test('a teacher can link an active student team member to an available roster name', async (t) => {
 	const app = await setup(t, {
 		listTeamMembers: async (teamId: number) => teamId === 20 ? [{ id: 10, username: 'current-login' }] : [],
