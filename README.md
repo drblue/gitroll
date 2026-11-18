@@ -10,6 +10,8 @@ Gitroll helps teachers give students in a GitHub organization access to their Cl
 4. Note the app ID, the organization installation ID (shown in the installation settings URL), and the client ID. Generate a client secret and a private key, and keep both local. Gitroll uses the user token to read the signed-in account and the verified organization installation for team operations.
 5. Find the numeric GitHub ID of each approved teacher, for example in the `id` field returned by the [Get a user endpoint](https://docs.github.com/en/rest/users/users#get-a-user). Do not put usernames in the allowlist.
 
+GitHub shows **Act on your behalf** when a user authorizes a GitHub App. Gitroll uses the user token once to verify the GitHub username and account ID and does not store the token. The app has no permission to read or change private repository contents. It sends invitations using its organization installation. [How GitHub App authorization works](https://docs.github.com/en/apps/using-github-apps/authorizing-github-apps#about-github-apps-acting-on-your-behalf)
+
 ## Run locally
 
 Install Node.js 24.12 or later. Copy the sample configuration and fill in the GitHub settings, including the path to the PEM file and a comma-separated list of approved teacher IDs.
