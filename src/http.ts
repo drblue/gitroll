@@ -14,19 +14,28 @@ export function escapeHtml(value: string | number): string {
 		.replaceAll('"', '&quot;').replaceAll("'", '&#39;');
 }
 
-export function page(response: ServerResponse, status: number, title: string, content: string) {
+export function page(
+	response: ServerResponse, status: number, title: string, content: string,
+	layout: 'student' | 'workspace' = 'student',
+) {
 	response.writeHead(status, { 'Content-Type': 'text/html; charset=utf-8' });
 	response.end(`<!doctype html>
-<html lang="en">
+<html lang="en" data-type="software">
 <head>
 	<meta charset="utf-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1">
-	<title>${escapeHtml(title)} – Git Invited</title>
+	<meta name="page-type" content="software">
+	<meta name="site-kind" content="software">
+	<meta name="description" content="Class registration and Classroom 50 access.">
+	<title>${escapeHtml(title === 'Git Invited' ? title : title + ' – Git Invited')}</title>
 	<link rel="stylesheet" href="/style.css">
 </head>
-<body>
-	<header><a href="/">Git Invited</a></header>
-	<main><h1>${escapeHtml(title)}</h1>${content}</main>
+<body class="${layout}">
+	<a class="skip-link" href="#main">Skip to content</a>
+	<header class="site-header"><div class="shell"><a class="brand" href="/"><span aria-hidden="true" class="brand-mark"></span>Git Invited</a>
+		${layout === 'workspace' ? '<a class="header-link" href="/teacher">Teacher dashboard</a>' : ''}
+	</div></header>
+	<main id="main" class="shell" tabindex="-1"><div class="page-heading" data-enter><h1>${escapeHtml(title)}</h1></div>${content}</main>
 </body>
 </html>`);
 }

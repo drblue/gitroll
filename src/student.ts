@@ -6,21 +6,25 @@ import { signInLink } from './session.ts';
 
 export function studentSignIn(response: ServerResponse, className: string, next: string) {
 	return page(response, 401, className, `
-		<p>Sign in to open your class assignments.</p>
-		<p>Git Invited uses your public GitHub profile to verify your username and account ID. It cannot read or change your private repository contents.</p>
-		<p>If you need an invitation, Git Invited sends it using its own access to the course organization.</p>
-		<a href="${h(signInLink(next))}">Sign in with GitHub</a>`);
+		<section class="panel student-panel">
+			<h2>Sign in to your class</h2>
+			<p>Use your GitHub account to register or open your assignments.</p>
+			<a class="button" href="${h(signInLink(next))}">Sign in with GitHub <span aria-hidden="true">→</span></a>
+			<p class="student-note muted">Git Invited reads your public GitHub profile to verify your username and account ID. It cannot read or change your private repository contents.</p>
+		</section>`);
 }
 
 export function studentAssignments(response: ServerResponse, className: string, assignments: Assignment[]) {
 	const list = assignments.length
-		? `<ul>${assignments.map(({ url, title }) => `<li><a href="${h(url)}">${h(title)}</a></li>`).join('')}</ul>`
+		? `<ul class="link-list">${assignments.map(({ url, title }) => `<li><a href="${h(url)}">${h(title)}<span class="link-arrow" aria-hidden="true">↗</span></a></li>`).join('')}</ul>`
 		: '<p>There are no assignments yet.</p>';
-	return page(response, 200, className, `<h2>Assignments in Classroom 50</h2>${list}`);
+	return page(response, 200, className, `<section class="panel student-panel">
+		<div class="section-heading"><h2>Assignments in Classroom 50</h2><span class="status" data-tone="success">Class member</span></div>
+		${list}</section>`);
 }
 
-export function studentRoster(response: ServerResponse, className: string, path: string, csrf: string, entries: RosterEntry[]) {
-	const selection = entries.length ? `<form method="post" action="${h(path)}">
+export function studentRoster(response: ServerResponse, className: string, username: string, path: string, csrf: string, entries: RosterEntry[]) {
+	const selection = entries.length ? `<form class="stack" method="post" action="${h(path)}">
 		${csrfInput(csrf)}
 		<label>Your name<select name="entryId" required>
 			<option value="">Select your name</option>
@@ -28,17 +32,23 @@ export function studentRoster(response: ServerResponse, className: string, path:
 		</select></label>
 		<button>Confirm your name</button>
 	</form>` : '<p>No names are available. Contact your teacher.</p>';
-	return page(response, 200, className, `<h2>Register for this class</h2>${selection}`);
+	return page(response, 200, className, `<section class="panel student-panel">
+		<h2>Register for this class</h2>
+		<p class="muted">Signed in as <strong>@${h(username)}</strong></p>
+		${entries.length ? '<p>Choose the name that your teacher added to the class roster.</p>' : ''}
+		${selection}</section>`);
 }
 
 export function studentRegistrationStatus(response: ServerResponse, current: Class, entry: RosterEntry, csrf: string, invitationUrl: string) {
-	const instructions = entry.status === 'pending'
-		? `<p>Accept the <a href="${h(invitationUrl)}">invitation on GitHub</a> using the same account. You can also use the link in GitHub’s invitation email. Then return here and select <strong>Check again</strong>.</p>`
-		: '<p>Git Invited could not verify your membership in this class’s student team. Try again or contact your teacher.</p>';
-	return page(response, 200, current.name, `<p>You selected <strong>${h(entry.displayName)}</strong>. Your choice is saved.</p>
-		${instructions}
-		<form method="post" action="/classes/${current.id}/check">
+	const pending = entry.status === 'pending';
+	return page(response, 200, current.name, `<section class="panel student-panel">
+		<h2>${pending ? 'Accept your GitHub invitation' : 'Check your registration'}</h2>
+		<p class="muted">You selected <strong>${h(entry.displayName)}</strong> with <strong>@${h(entry.account?.username ?? '')}</strong>.</p>
+		${pending ? `<p>Accept the invitation with the same GitHub account. Then return here to check your class membership.</p>
+		<a class="button" href="${h(invitationUrl)}">Open invitation on GitHub <span aria-hidden="true">↗</span></a>`
+			: '<p>Git Invited could not verify your membership in this class’s student team. Try again or contact your teacher.</p>'}
+		<form class="row-actions" method="post" action="/classes/${current.id}/check">
 			${csrfInput(csrf)}
-			<button>Check again</button>
-		</form>`);
+			<button${pending ? ' class="secondary"' : ''}>Check again</button>
+		</form></section>`);
 }

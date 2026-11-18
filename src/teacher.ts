@@ -19,7 +19,7 @@ function teamSelect(teams: Team[], selected?: number): string {
 }
 
 function classForm(path: string, csrf: string, teams: Team[], current?: Class): string {
-	return `<form method="post" action="${h(path)}">
+	return `<form class="stack" method="post" action="${h(path)}">
 		${csrfInput(csrf)}
 		<label>Class name<input name="name" required maxlength="120" value="${h(current?.name ?? '')}"></label>
 		${teamSelect(teams, current?.teamId)}
@@ -29,13 +29,13 @@ function classForm(path: string, csrf: string, teams: Team[], current?: Class): 
 
 function assignmentForm(path: string, csrf: string, current?: Assignment): string {
 	const action = current ? `${path}/${current.id}` : path;
-	return `<form method="post" action="${h(action)}">
+	return `<form class="stack" method="post" action="${h(action)}">
 		${csrfInput(csrf)}
 		<label>Assignment title<input name="title" required maxlength="120" value="${h(current?.title ?? '')}"></label>
 		<label>Assignment link<input name="url" type="url" required maxlength="2048" value="${h(current?.url ?? '')}"></label>
 		<button>${current ? 'Save assignment' : 'Add assignment'}</button>
 	</form>
-	${current ? `<form method="post" action="${h(action)}/delete">${csrfInput(csrf)}<button class="secondary">Remove assignment</button></form>` : ''}`;
+	${current ? `<form class="row-actions" method="post" action="${h(action)}/delete">${csrfInput(csrf)}<button class="secondary danger">Remove assignment</button></form>` : ''}`;
 }
 
 function requiredText(form: URLSearchParams, key: string, label: string): string {
@@ -123,15 +123,18 @@ export async function handleTeacher(
 	if (request.method === 'GET' && path === '/teacher') {
 		const classes = store.list();
 		const links = classes.length
-			? '<ul>' + classes.map((item) => `<li><a href="/teacher/classes/${item.id}">${h(item.name)}</a></li>`).join('') + '</ul>'
-			: '<p>You have no classes yet.</p>';
+			? '<ul class="link-list">' + classes.map((item) => `<li><a href="/teacher/classes/${item.id}">${h(item.name)}<span class="link-arrow" aria-hidden="true">→</span></a></li>`).join('') + '</ul>'
+			: '<p class="muted">You have no classes yet.</p>';
 		const teams = await github.listTeams();
 		return page(response, 200, 'Classes', `
-			<p>Signed in as ${h(accountName)}</p>
-			${links}
-			<section><h2>New class</h2>${teams.length ? classForm('/teacher/classes', csrf, teams) : '<p>No student teams are available in the GitHub organization.</p>'}</section>
-			<form method="post" action="/auth/logout">${csrfInput(csrf)}<button class="secondary">Sign out</button></form>
-		`);
+			<div class="page-toolbar"><p class="muted">Signed in as <strong>${h(accountName)}</strong></p>
+				<form method="post" action="/auth/logout">${csrfInput(csrf)}<button class="secondary">Sign out</button></form>
+			</div>
+			<div class="overview-grid">
+				<section class="panel" aria-label="Your classes">${links}</section>
+				<section class="panel"><h2>New class</h2>${teams.length ? classForm('/teacher/classes', csrf, teams) : '<p>No student teams are available in the GitHub organization.</p>'}</section>
+			</div>
+		`, 'workspace');
 	}
 	if (request.method === 'GET' && current && !classMatch?.[2]) {
 		const teacherPath = `/teacher/classes/${current.id}`;
@@ -140,16 +143,36 @@ export async function handleTeacher(
 			github.listTeams(), accountLinkControls(teacherPath, csrf, github, roster, current, access),
 		]);
 		return page(response, 200, current.name, `
-			<p><a href="/teacher">All classes</a> · <a href="/classes/${current.id}">Open the student page</a></p>
-			<section><h2>Class settings</h2>${classForm(teacherPath, csrf, teams, current)}</section>
-			${teacherRegistration(teacherPath, csrf, current.id, roster.registration(current.id))}
-			${teacherRoster(teacherPath, csrf, roster, current.id, accountLinks)}
-			${accountLinks.section}
-			<section><h2>Assignments</h2>
-				${assignments.length ? assignments.map((item) => `<article>${assignmentForm(teacherPath + '/assignments', csrf, item)}</article>`).join('') : '<p>This class has no assignments yet.</p>'}
-				<h3>New assignment</h3>${assignmentForm(teacherPath + '/assignments', csrf)}
-			</section>
-		`);
+			<div class="page-toolbar">
+				<a class="back-link" href="/teacher"><span aria-hidden="true">←</span> All classes</a>
+				<a class="button secondary" href="/classes/${current.id}">Open the student page <span aria-hidden="true">→</span></a>
+			</div>
+			<nav class="section-nav" aria-label="On this page">
+				<a href="#roster">Roster</a><a href="#assignments">Assignments</a><a href="#registration">Registration</a>
+			</nav>
+			<div class="class-grid">
+				${teacherRegistration(teacherPath, csrf, current.id, roster.registration(current.id))}
+				<div class="class-content">
+					${teacherRoster(teacherPath, csrf, roster, current.id, accountLinks)}
+					<section id="assignments" class="panel">
+						<h2>Assignments</h2>
+						${assignments.length ? `<div class="row-list">${assignments.map((item) => `<details>
+							<summary><span class="row-name">${h(item.title)}</span><span class="disclosure-label">Manage</span></summary>
+							<div class="detail-body">${assignmentForm(teacherPath + '/assignments', csrf, item)}</div>
+						</details>`).join('')}</div>` : '<p class="muted">This class has no assignments yet.</p>'}
+						<details class="form-disclosure"><summary>New assignment</summary>
+							<div class="detail-body">${assignmentForm(teacherPath + '/assignments', csrf)}</div>
+						</details>
+					</section>
+					${accountLinks.section}
+				</div>
+				<aside class="class-settings">
+					<details class="panel settings-disclosure"><summary>Class settings</summary>
+						<div class="detail-body">${classForm(teacherPath, csrf, teams, current)}</div>
+					</details>
+				</aside>
+			</div>
+		`, 'workspace');
 	}
 	if (request.method === 'POST' && (path === '/teacher/classes' || current)) {
 		const form = await readForm(request, csrf);

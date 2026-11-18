@@ -8,7 +8,7 @@ test('only an approved numeric GitHub account can use teacher controls', async (
 	const signIn = await guest.request('/teacher');
 	assert.equal(signIn.status, 401);
 	const signInPage = await signIn.text();
-	assert.match(signInPage, /<html lang="en">/);
+	assert.match(signInPage, /<html lang="en"(?:\s|>)/);
 	assert.match(signInPage, /Sign in with GitHub/);
 	assert.equal((await guest.request('/teacher/classes', { name: 'Design', teamId: '20' })).status, 401);
 
@@ -102,7 +102,7 @@ test('only an active member of the selected student team can open its assignment
 	const assignments = await member.request(frontStudent);
 	assert.equal(assignments.status, 200);
 	const list = await assignments.text();
-	assert.match(list, /href="https:\/\/classroom50\.example\/frontend">Web project<\/a>/);
+	assert.match(list, /href="https:\/\/classroom50\.example\/frontend">Web project(?:<span[^>]*>.*?<\/span>)?<\/a>/);
 	assert.doesNotMatch(list, /Systems project/);
 
 	const otherClass = await member.request(backStudent);

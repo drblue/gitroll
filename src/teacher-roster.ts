@@ -22,12 +22,15 @@ function rosterLabel(item: RosterEntry, revoked: boolean, active: boolean | unde
 
 export function teacherRegistration(path: string, csrf: string, classId: number, registration: Registration) {
 	const registrationPath = `/register/${classId}/${registration.token}`;
-	return `<section><h2>Registration</h2>
-		<p>Registration is ${registration.open ? 'open' : 'closed'}.</p>
-		<p><a href="${registrationPath}">Class registration link</a></p>
-		<form method="post" action="${h(path)}/registration">
+	return `<section id="registration" class="panel registration-panel">
+		<div class="section-heading"><h2>Registration</h2>
+			<span class="status" data-tone="${registration.open ? 'success' : 'neutral'}">Registration is ${registration.open ? 'open' : 'closed'}.</span>
+		</div>
+		<p class="muted">Share this link with students in this class.</p>
+		<a class="button" href="${registrationPath}">Class registration link<span aria-hidden="true">→</span></a>
+		<form class="row-actions" method="post" action="${h(path)}/registration">
 			${csrfInput(csrf)}
-			<button name="action" value="${registration.open ? 'close' : 'open'}">${registration.open ? 'Close registration' : 'Open registration'}</button>
+			<button class="secondary" name="action" value="${registration.open ? 'close' : 'open'}">${registration.open ? 'Close registration' : 'Open registration'}</button>
 			<button class="secondary" name="action" value="rotate">Replace registration link</button>
 		</form>
 	</section>`;
@@ -42,45 +45,59 @@ export function teacherRoster(
 	},
 ) {
 	const rosterPath = path + '/roster';
-	return `<section><h2>Class roster</h2>
-		${store.entries(classId).map((item) => {
+	const entries = store.entries(classId);
+	return `<section id="roster" class="panel">
+		<div class="section-heading"><h2>Class roster</h2>
+			<span class="muted">${entries.length} ${entries.length === 1 ? 'name' : 'names'}</span>
+		</div>
+		${entries.length ? `<div class="roster-list row-list">${entries.map((item) => {
 			const revoked = !!item.account && accountLinks.isRevoked(item.account);
 			const active = item.account ? accountLinks.activeAccounts?.has(item.account.id) : undefined;
-			return `<article>
-			<p>${item.account ? h(item.account.username) + ' · ' : ''}${rosterLabel(item, revoked, active)}</p>
-			${item.account && !revoked && !active ? `<form method="post" action="${h(rosterPath)}/${item.id}/retry">
+			const tone = !item.account ? 'neutral' : revoked ? 'danger' : active ? 'success' : 'warning';
+			return `<details class="roster-entry">
+			<summary>
+				<span class="row-identity"><span class="row-name">${h(item.displayName)}</span>${item.account ? `<span class="account-name">@${h(item.account.username)}</span>` : ''}</span>
+				<span class="status" data-tone="${tone}">${rosterLabel(item, revoked, active)}</span>
+				<span class="disclosure-label">Manage</span>
+			</summary>
+			<div class="detail-body">
+			${item.account && !revoked && !active ? `<form class="row-actions" method="post" action="${h(rosterPath)}/${item.id}/retry">
 				${csrfInput(csrf)}
 				<input type="hidden" name="accountId" value="${item.account.id}">
 				<button class="secondary">Retry registration</button>
 			</form>` : ''}
-			<form method="post" action="${h(rosterPath)}/${item.id}">
+			<form class="stack" method="post" action="${h(rosterPath)}/${item.id}">
 				${csrfInput(csrf)}
 				<label>Name<input name="name" required maxlength="120" value="${h(item.name)}"></label>
 				<label>Display name<input name="displayName" maxlength="120" value="${h(item.displayName)}"></label>
 				<button>Save name</button>
 			</form>
+			<div class="account-actions">
 			${accountLinks.forRow(item)}
-			<form method="post" action="${h(rosterPath)}/${item.id}/delete">
+			<form class="row-actions" method="post" action="${h(rosterPath)}/${item.id}/delete">
 				${csrfInput(csrf)}
 				<input type="hidden" name="accountId" value="${item.account?.id ?? ''}">
-				<button class="secondary">Remove from roster</button>
+				<button class="secondary danger">Remove from roster</button>
 			</form>
-		</article>`;
-		}).join('')}
-		<h3>Add name</h3>
-		<form method="post" action="${h(rosterPath)}">
+			</div></div>
+		</details>`;
+		}).join('')}</div>` : '<p class="muted">No names have been added yet.</p>'}
+		<div class="roster-tools">
+		<details class="form-disclosure"><summary>Add name</summary>
+		<form class="stack detail-body" method="post" action="${h(rosterPath)}">
 			${csrfInput(csrf)}
 			<label>Name<input name="name" required maxlength="120"></label>
 			<label>Display name (optional)<input name="displayName" maxlength="120"></label>
 			<button>Add name</button>
-		</form>
-		<h3>Import names</h3>
-		<form method="post" action="${h(rosterPath)}/import" enctype="multipart/form-data">
+		</form></details>
+		<details class="form-disclosure"><summary>Import names</summary>
+		<form class="stack detail-body" method="post" action="${h(rosterPath)}/import" enctype="multipart/form-data">
 			${csrfInput(csrf)}
 			<p>Enter one name per row. Use the second column for an optional display name.</p>
 			<label>CSV file<input name="file" type="file" accept=".csv,text/csv" required></label>
-			<button>Import</button>
-		</form>
+			<button>Import CSV</button>
+		</form></details>
+		</div>
 	</section>`;
 }
 

@@ -27,8 +27,8 @@ export async function accountLinkControls(
 	const choices = available.map((entry) => `<option value="${entry.id}">${h(entry.displayName)}</option>`).join('');
 
 	function linkForm(account: Account, label: string, sourceEntryId?: number) {
-		return `<form method="post" action="${h(path)}/account-links/${account.id}">
-			${sourceEntryId === undefined ? `<p>${h(account.username)}</p>` : `<input type="hidden" name="sourceEntryId" value="${sourceEntryId}">`}
+		return `<form class="stack" method="post" action="${h(path)}/account-links/${account.id}">
+			${sourceEntryId === undefined ? '' : `<input type="hidden" name="sourceEntryId" value="${sourceEntryId}">`}
 			${csrfInput(csrf)}
 			<input type="hidden" name="teamId" value="${current.teamId}">
 			<label>Roster name<select name="entryId" required><option value="">Select a name</option>${choices}</select></label>
@@ -37,10 +37,10 @@ export async function accountLinkControls(
 	}
 
 	function accessForm(account: Account, action: 'revoke' | 'restore', label: string) {
-		return `<form method="post" action="${h(path)}/access/${account.id}">
+		return `<form class="row-actions" method="post" action="${h(path)}/access/${account.id}">
 			${csrfInput(csrf)}
 			<input type="hidden" name="teamId" value="${current.teamId}">
-			<button class="secondary" name="action" value="${action}">${label}</button>
+			<button class="secondary${label === 'Revoke access' ? ' danger' : ''}" name="action" value="${action}">${label}</button>
 		</form>`;
 	}
 
@@ -52,9 +52,12 @@ export async function accountLinkControls(
 		content = '<p>All active team members are linked to a name on the roster.</p>';
 	} else if (!available.length) {
 		content = `<p>Add a name to the roster before linking an account.</p>
-			<ul>${unlinked.map((member) => `<li>${h(member.username)}${accessForm(member, 'revoke', 'Revoke access')}</li>`).join('')}</ul>`;
+			<ul class="account-list">${unlinked.map((member) => `<li><strong>${h(member.username)}</strong>${accessForm(member, 'revoke', 'Revoke access')}</li>`).join('')}</ul>`;
 	} else {
-		content = unlinked.map((member) => linkForm(member, 'Link account') + accessForm(member, 'revoke', 'Revoke access')).join('');
+		content = `<div class="row-list">${unlinked.map((member) => `<details>
+			<summary><span class="row-name">${h(member.username)}</span><span class="disclosure-label">Manage</span></summary>
+			<div class="detail-body">${linkForm(member, 'Link account')}${accessForm(member, 'revoke', 'Revoke access')}</div>
+		</details>`).join('')}</div>`;
 	}
 
 	const revocations = revoked.map((account) => {
@@ -63,12 +66,12 @@ export async function accountLinkControls(
 			: account.outcome === 'unverified'
 				? 'Git Invited could not verify that access was removed on GitHub. Check the invitation and the student team on GitHub.'
 				: 'Git Invited verified that this account has no access through the class’s student team.';
-		return `<article><p>${h(account.username)} · ${message}</p>
+		return `<article class="account-record"><p><strong>${h(account.username)}</strong> · ${message}</p>
 			${account.outcome !== 'verified' ? accessForm(account, 'revoke', 'Check GitHub again') : ''}
 			${accessForm(account, 'restore', 'Allow registration again')}
 		</article>`;
 	}).join('');
-	const pendingAccounts = pending.map(({ account, pending }) => `<article>
+	const pendingAccounts = pending.map(({ account, pending }) => `<article class="account-record">
 		<p>${h(account.username)}${pending === undefined ? ' · Invitation status could not be verified' : ''}</p>
 		${accessForm(account, 'revoke', 'Revoke access')}
 	</article>`).join('');
@@ -76,15 +79,20 @@ export async function accountLinkControls(
 	return {
 		activeAccounts,
 		isRevoked,
-		section: `<section><h2>Team members without a roster link</h2>${content}</section>
-			${pendingAccounts ? `<section><h2>Pending GitHub invitations without a roster link</h2>${pendingAccounts}</section>` : ''}
-			${revocations ? `<section><h2>Access revoked</h2>${revocations}</section>` : ''}`,
+		section: `<details class="panel settings-disclosure"${pendingAccounts || revocations || !unlinked ? ' open' : ''}>
+			<summary>Account access${unlinked?.length ? `<span class="status" data-tone="neutral">${unlinked.length} unlinked</span>` : ''}</summary>
+			<div class="detail-body stack">
+				<section><h2>Team members without a roster link</h2>${content}</section>
+				${pendingAccounts ? `<section><h2>Pending GitHub invitations without a roster link</h2>${pendingAccounts}</section>` : ''}
+				${revocations ? `<section><h2>Access revoked</h2>${revocations}</section>` : ''}
+			</div>
+		</details>`,
 		forRow(entry: RosterEntry) {
 			const account = entry.account;
 			if (!account) return '';
 			const move = !isRevoked(account) && available.length && activeAccounts?.has(account.id) ? linkForm(account, 'Move account', entry.id) : '';
 			return `${move}${isRevoked(account) ? '' : accessForm(account, 'revoke', 'Revoke access')}
-				<form method="post" action="${h(path)}/roster/${entry.id}/unlink">
+				<form class="row-actions" method="post" action="${h(path)}/roster/${entry.id}/unlink">
 					${csrfInput(csrf)}
 					<input type="hidden" name="accountId" value="${account.id}">
 					<button class="secondary">Reset account link</button>

@@ -45,9 +45,9 @@ test('an outside account receives one invitation and opens assignments once the 
 	assert.deepEqual(invitation, [20, 21]);
 	const before = await (await student.request(current.studentPath)).text();
 	assert.match(before, /https:\/\/github\.com\/orgs\/course-org\/invitation/);
-	assert.match(before, /<button>Check again<\/button>/);
+	assert.match(before, /<button\b[^>]*>Check again<\/button>/);
 	assert.doesNotMatch(before, /Web project|Select your name/);
-	assert.match(await (await teacher.request(current.teacherPath)).text(), /student-21 · GitHub invitation pending/);
+	assert.match(await (await teacher.request(current.teacherPath)).text(), /student-21<\/span><\/span>\s*<span class="status" data-tone="warning">GitHub invitation pending/);
 
 	const csrf = await student.csrf(current.studentPath);
 	accepted = true;
@@ -77,7 +77,7 @@ test('a teacher can retry failed and expired invitations for a linked student', 
 	await chooseName(student, current.link);
 
 	const failed = await (await teacher.request(current.teacherPath)).text();
-	assert.match(failed, /student-21 · Registration incomplete/);
+	assert.match(failed, /student-21<\/span><\/span>\s*<span class="status" data-tone="warning">Registration incomplete/);
 	const retry = failed.match(/action="([^"]*\/roster\/\d+\/retry)"[^<]*>[^]*?name="accountId" value="(\d+)"/);
 	assert(retry);
 	const [, retryPath, accountId] = retry;

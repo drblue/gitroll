@@ -58,7 +58,7 @@ export function createApp(config: AppConfig, options: { github?: GitHub } = {}) 
 		}
 		if (path === '/teacher' || path.startsWith('/teacher/')) {
 			if (!session) {
-				return page(response, 401, 'Teacher dashboard', `<a href="${h(signInLink(request.method === 'GET' ? path : '/teacher'))}">Sign in with GitHub</a>`);
+				return page(response, 401, 'Teacher dashboard', `<section class="panel student-panel"><a class="button" href="${h(signInLink(request.method === 'GET' ? path : '/teacher'))}">Sign in with GitHub</a></section>`);
 			}
 			if (!config.teacherIds.has(session.account.id)) {
 				throw new HttpError(403, 'This GitHub account does not have access to the teacher dashboard.');
@@ -118,7 +118,7 @@ export function createApp(config: AppConfig, options: { github?: GitHub } = {}) 
 			if (registrationMatch) {
 				const registration = roster.registration(classId);
 				if (registration.open && registration.token === registrationMatch[2]) {
-					return studentRoster(response, latest.name, path, session.csrf, roster.availableEntries(classId));
+					return studentRoster(response, latest.name, account.username, path, session.csrf, roster.availableEntries(classId));
 				}
 				throw new HttpError(403, 'Registration is closed or the link has been replaced.');
 			}
