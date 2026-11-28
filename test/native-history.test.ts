@@ -14,10 +14,25 @@ import { createNativeAssignments } from '../src/native-assignments.ts';
 import { createNativeReview } from '../src/native-review.ts';
 import { rosterStore } from '../src/roster.ts';
 import { createNativeGitHubFixture } from './native-github-fixture.ts';
-import { historyStore, type PushEvent } from '../src/native-history.ts';
+import { githubHistorySource, historyStore, type PushEvent } from '../src/native-history.ts';
 
 const exec = promisify(execFile);
 const time = (minutes: number) => new Date(Date.UTC(2025, 0, 20, 12, minutes)).toISOString();
+
+test('repository activity preserves the GitHub push time and actor', async (t) => {
+	const change = { ref: 'refs/heads/topic', before: '0'.repeat(40), after: 'a'.repeat(40) };
+	const actor = { id: 42, login: 'teacher' };
+	t.mock.method(globalThis, 'fetch', async () => Response.json([
+		{ ...change, id: 2, timestamp: time(2), actor },
+		{ ...change, id: 1, pushed_at: time(1), pusher: actor },
+	]));
+	const source = githubHistorySource('school', async () => 'test-token');
+	const events = [];
+	for await (const event of source.events('school/assignment', () => false)) events.push(event);
+	assert.deepEqual(events, [2, 1].map(id => ({
+		id, branch: 'topic', before: null, after: change.after, pushedAt: time(id), actorId: 42, actor: 'teacher',
+	})));
+});
 
 async function fixture(t: TestContext) {
 	t.mock.timers.enable({ apis: ['Date'], now: Date.parse(time(0)) });

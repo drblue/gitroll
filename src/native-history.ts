@@ -72,9 +72,9 @@ export function githubHistorySource(organization: string, installationToken: () 
 						if (!isCommitId(v)) throw new Error('Invalid GitHub activity revision');
 						return v;
 					};
-					const actor = row.pusher ? record(row.pusher) : {};
+					const actor = record(row.actor ?? row.pusher ?? {});
 					yield { id: row.id, branch: row.ref.slice(11), before: commit(row.before), after: commit(row.after),
-						pushedAt: iso(row.pushed_at), actorId: typeof actor.id === 'number' ? actor.id : null,
+						pushedAt: iso(row.timestamp ?? row.pushed_at), actorId: typeof actor.id === 'number' ? actor.id : null,
 						actor: typeof actor.login === 'string' ? actor.login : 'Unknown actor' };
 				}
 				const next: string | undefined = response.headers.get('link')?.match(/<([^>]+)>;\s*rel="next"/)?.[1];
