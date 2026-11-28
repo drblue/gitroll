@@ -118,6 +118,8 @@ The class roster is the teacher’s reference. Names sit on a shared left edge, 
 
 Terracotta marks primary actions, links, focus and the current class section. The light scheme uses warm paper surfaces and dark ink. The system dark scheme pairs charcoal surfaces with cream text and a lighter peach accent. The header retains its dark fill in both schemes. Use the muted foreground for account names and counts. Pair status text with its matching neutral, green, amber or red background.
 
+Teacher and student views follow `prefers-color-scheme` on first paint and while open. Use the shared light and dark color tokens for native controls, surfaces, text and state highlights.
+
 ## Typography
 
 Page titles and section headings inherit the body family. Use the larger page title for the class name and the smaller section title for the task. Roster names carry more weight than account handles. Counts use tabular numerals so digits line up.
@@ -144,6 +146,18 @@ Panel corners are softer than button and field corners. Status labels have compa
 - **Section navigation.** Pair icon and label in the desktop rail. Its current section has an accent label on a tinted fill. The compact strip uses text and an accent underline.
 - **Roster rows.** Align the name, GitHub account, registration state and chevron with their column headers. Each row opens in place to reveal its account details and available actions.
 - **Student panels.** Use one heading and a short instruction. Keep the sign-in permissions note below the action, separated by a rule.
+
+### Deadline comparison
+
+In each student's review details, compare the full Git IDs of the current default-branch revision and the verified revision at that student's effective deadline. Abbreviate IDs only for display. Use enough characters to distinguish the revisions.
+
+| Comparison | Display |
+| --- | --- |
+| Same revision | Show one hash under **Current and at deadline**. Keep the current repository and the preserved deadline version accessible. |
+| Different revisions | Show the deadline hash on its normal surface. Highlight the current hash with the theme's `--warning-bg` and `--warning` tokens and the label **Changed since deadline**. |
+| No comparable deadline revision | Show the applicable state, such as a future deadline, an empty repo, no repo at the cutoff or unverified history. Omit the comparison highlight. With no deadline, show the current version only. |
+
+Push activity has its own actor, branch and time. A late push to a side branch can coexist with **Current and at deadline**. A changed revision alone does not identify who pushed it. [Assignment review example](docs/assignment-review-preview.html)
 
 ## Do's and Don'ts
 

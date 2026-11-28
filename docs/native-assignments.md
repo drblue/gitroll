@@ -4,6 +4,10 @@
 
 A teacher should be able to give a class one link, open every student's private repository from one list and clone the whole assignment into recognisable student folders. Students should be able to use their ordinary GitHub accounts. At least five students created separate accounts because of the repository access requested by the current coursework tool.
 
+## Approved interface design
+
+Implement the teacher and student views using the [Git Rolling design system](../DESIGN.md). Keep the student's roster name first, retain keyboard navigation as layouts change, and follow the device's light or dark scheme. For assignment review, use the [deadline comparison rules](../DESIGN.md#deadline-comparison) and the [interactive review example](assignment-review-preview.html). The example uses fictional data. The requirements below govern the GitHub data and actions. Verify the implemented views against the [design acceptance checks](native-assignments-verification.md#design-acceptance-checks).
+
 ## Register a class once
 
 - Support individual assignments in the teacher's GitHub organization. A teacher can create a class and run its native assignments without setting up Classroom 50 or a GitHub team.
@@ -34,8 +38,6 @@ Starting after the deadline and pushing afterwards are allowed. Show the differe
 | Branches | Count all current branches at GitHub, including the default branch. An empty repository starts at zero. Link to the branch list. |
 | Push activity | Show the latest push's time, branch and actor. Show post-deadline pushes across all branches, even if a later push comes from someone else. Attribute pushes using the GitHub actor. A teacher or bot push must never mark the student as the pusher. |
 | At deadline | Open the preserved default-branch revision at the student's effective cutoff. Both the link and the deadline clone must resolve to the same revision, including after a later force-push. |
-
-The [assignment review preview](assignment-review-preview.html) illustrates the review states with a fictional class.
 
 Compare the full commit IDs of the current and verified deadline revisions. If they match, show one abbreviated hash labelled “Current and at deadline”. If they differ, show both hashes and highlight only the current revision with a contrasting background and the text “Changed since deadline”. Keep both repository actions accessible. A late push to another branch can leave the default-branch revision unchanged. Pending, absent and unverified deadline revisions have no comparison highlight. The review follows the device's light or dark appearance, including when the preference changes while the page is open.
 
