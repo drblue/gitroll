@@ -1,7 +1,7 @@
 import { createPrivateKey, sign } from 'node:crypto';
 
 export type Account = { id: number; username: string };
-export type Team = { id: number; name: string };
+export type Team = { id: number; name: string; slug: string };
 export type Membership = 'active' | 'pending' | 'none';
 export type GitHub = {
 	signInUrl(state: string, codeChallenge: string): string;
@@ -56,7 +56,7 @@ function readTeam(value: unknown): Team | undefined {
 	const { id, name, slug, privacy } = object(value);
 	if (!validId(id) || typeof name !== 'string' || !name || typeof slug !== 'string') throw new GitHubError('Unexpected GitHub team');
 	if (privacy !== 'secret' || !slug.startsWith('classroom50-') || slug === 'classroom50-') return;
-	return { id, name };
+	return { id, name, slug };
 }
 
 export function createGitHub(config: GitHubConfig, origin: string): GitHub {

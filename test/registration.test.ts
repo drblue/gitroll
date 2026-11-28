@@ -44,7 +44,7 @@ test('only signed-in students can see names while their class registration link 
 	const path = await createClass(teacher, 'Webb', '20');
 	const otherClass = await createClass(teacher, 'System', '30');
 	const csrf = await teacher.csrf(path);
-	const page = () => teacher.request(path).then((response) => response.text());
+	const page = () => teacher.request(path + '?tab=registration').then((response) => response.text());
 	const oldLink = registrationLink(await page());
 	assert.match(oldLink, /\/[\w-]{43}$/);
 	assert.equal((await teacher.request(path + '/roster', { csrf, name: 'Agneta' })).status, 303);
@@ -88,7 +88,7 @@ async function classRegistration(app: Awaited<ReturnType<typeof setup>>) {
 		assert.equal((await teacher.request(teacherPath + '/roster', { csrf, name })).status, 303);
 	}
 	assert.equal((await teacher.request(teacherPath + '/registration', { csrf, action: 'open' })).status, 303);
-	const link = registrationLink(await (await teacher.request(teacherPath)).text());
+	const link = registrationLink(await (await teacher.request(teacherPath + '?tab=registration')).text());
 	return { teacher, teacherPath, classPath, csrf, link };
 }
 
@@ -153,7 +153,7 @@ test('an organization member resumes their claimed registration and opens every 
 	assert.equal((await teacher.request(teacherPath + '/registration', { csrf, action: 'open' })).status, 303);
 	assert.equal((await teacher.request(teacherPath + '/registration', { csrf, action: 'rotate' })).status, 303);
 	assert.equal((await student.request(link, { csrf: studentCsrf, entryId })).status, 403);
-	const newLink = registrationLink(await (await teacher.request(teacherPath)).text());
+	const newLink = registrationLink(await (await teacher.request(teacherPath + '?tab=registration')).text());
 	assert.equal((await student.request(newLink, { csrf: studentCsrf, entryId })).status, 303);
 	assert.deepEqual(writes, [[20, 21]]);
 	assert.equal((await teacher.request(teacherPath, { csrf, name: 'Webb', teamId: '30' })).status, 409);

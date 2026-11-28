@@ -1,11 +1,12 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import type { classStore, Assignment, Class } from './database.ts';
+import type { classStore, Class } from './database.ts';
 import type { GitHub, Team } from './github.ts';
 import { assertClassAccess, type createClassAccess } from './class-access.ts';
 import type { createEnrollment } from './enrollment.ts';
 import type { rosterStore } from './roster.ts';
 import { accountLinkControls, linkAccountByUsername, resetAccountLink, updateAccountLink } from './teacher-account-links.ts';
 import { teacherRegistration, teacherRoster, updateRoster } from './teacher-roster.ts';
+import { teacherAssignments } from './teacher-assignments.ts';
 import { csrfInput, escapeHtml as h, HttpError, page, positiveId, readForm, redirect } from './http.ts';
 
 function teamSelect(teams: Team[], selected?: number): string {
@@ -27,17 +28,6 @@ function classForm(path: string, csrf: string, teams: Team[], current?: Class): 
 	</form>`;
 }
 
-function assignmentForm(path: string, csrf: string, current?: Assignment): string {
-	const action = current ? `${path}/${current.id}` : path;
-	return `<form class="stack" method="post" action="${h(action)}">
-		${csrfInput(csrf)}
-		<label>Assignment title<input name="title" required maxlength="120" value="${h(current?.title ?? '')}"></label>
-		<label>Assignment link<input name="url" type="url" required maxlength="2048" value="${h(current?.url ?? '')}"></label>
-		<button>${current ? 'Save assignment' : 'Add assignment'}</button>
-	</form>
-	${current ? `<form class="row-actions" method="post" action="${h(action)}/delete">${csrfInput(csrf)}<button class="secondary danger">Remove assignment</button></form>` : ''}`;
-}
-
 function requiredText(form: URLSearchParams, key: string, label: string): string {
 	const value = form.get(key)?.trim();
 	if (!value || value.length > 120) throw new HttpError(400, `${label} must be 1–120 characters long.`);
@@ -54,10 +44,11 @@ function assignmentUrl(form: URLSearchParams): string {
 }
 
 export async function handleTeacher(
-	request: IncomingMessage, response: ServerResponse, path: string,
+	request: IncomingMessage, response: ServerResponse, url: URL,
 	accountName: string, csrf: string, store: ReturnType<typeof classStore>, github: GitHub, roster: ReturnType<typeof rosterStore>,
-	enrollment: ReturnType<typeof createEnrollment>, access: ReturnType<typeof createClassAccess>,
+	enrollment: ReturnType<typeof createEnrollment>, access: ReturnType<typeof createClassAccess>, organization: string,
 ) {
+	const path = url.pathname;
 	const accessMatch = /^\/teacher\/classes\/(\d+)\/access\/(\d+)$/.exec(path);
 	if (request.method === 'POST' && accessMatch) {
 		const current = store.find(positiveId(accessMatch[1]));
@@ -119,17 +110,24 @@ export async function handleTeacher(
 		const action = form.get('action');
 		if (action !== 'open' && action !== 'close' && action !== 'rotate') throw new HttpError(400, 'Select a registration action.');
 		roster.updateRegistration(classId, action);
-		return redirect(response, `/teacher/classes/${classId}`);
+		return redirect(response, `/teacher/classes/${classId}?tab=registration`);
 	}
 	const classMatch = /^\/teacher\/classes\/(\d+)(?:\/(assignments)(?:\/(\d+)(\/delete)?)?)?$/.exec(path);
 	const current = classMatch ? store.find(positiveId(classMatch[1])) : undefined;
 	if (classMatch && !current) throw new HttpError(404, 'Class not found.');
 	if (request.method === 'GET' && path === '/teacher') {
 		const classes = store.list();
-		const links = classes.length
-			? '<ul class="link-list">' + classes.map((item) => `<li><a href="/teacher/classes/${item.id}">${h(item.name)}<span class="link-arrow" aria-hidden="true">→</span></a></li>`).join('') + '</ul>'
-			: '<p class="muted">You have no classes yet.</p>';
 		const teams = await github.listTeams();
+		const links = classes.length
+			? `<ul class="teacher-class-list">${classes.map((item) => {
+				const slug = teams.find((team) => team.id === item.teamId)?.slug.slice('classroom50-'.length);
+				const external = slug && `https://classroom50.org/${encodeURIComponent(organization)}/${encodeURIComponent(slug)}`;
+				return `<li>
+					<a class="class-link" href="/teacher/classes/${item.id}">${h(item.name)} <span class="link-arrow" aria-hidden="true">→</span></a>
+					${external ? `<a class="button secondary" href="${h(external)}">Open in Classroom 50</a>` : ''}
+				</li>`;
+			}).join('')}</ul>`
+			: '<p class="muted">You have no classes yet.</p>';
 		return page(response, 200, 'Classes', `
 			<div class="page-toolbar"><p class="muted">Signed in as <strong>${h(accountName)}</strong></p>
 				<form method="post" action="/auth/logout">${csrfInput(csrf)}<button class="secondary">Sign out</button></form>
@@ -142,40 +140,40 @@ export async function handleTeacher(
 	}
 	if (request.method === 'GET' && current && !classMatch?.[2]) {
 		const teacherPath = `/teacher/classes/${current.id}`;
-		const assignments = store.assignments(current.id);
-		const [teams, accountLinks] = await Promise.all([
-			github.listTeams(), accountLinkControls(teacherPath, csrf, github, roster, current, access),
-		]);
+		const requestedTab = url.searchParams.get('tab');
+		const tab = requestedTab === 'assignments' || requestedTab === 'registration' ? requestedTab : 'roster';
+		let content: string;
+		if (tab === 'assignments') {
+			content = teacherAssignments(teacherPath + '/assignments', csrf, store.assignments(current.id));
+		} else if (tab === 'registration') {
+			const teams = await github.listTeams();
+			content = `<div class="class-grid">
+				${teacherRegistration(teacherPath, csrf, current.id, roster.registration(current.id))}
+				<details class="panel settings-disclosure"><summary>Class settings</summary>
+					<div class="detail-body">${classForm(teacherPath, csrf, teams, current)}</div>
+				</details>
+			</div>`;
+		} else {
+			const accountLinks = await accountLinkControls(teacherPath, csrf, github, roster, current, access);
+			content = `<div class="class-content">
+				${teacherRoster(teacherPath, csrf, roster, current.id, accountLinks)}
+				${accountLinks.section}
+			</div>`;
+		}
+		const tabs = [
+			{ id: 'roster', label: 'Roster' },
+			{ id: 'assignments', label: 'Assignments' },
+			{ id: 'registration', label: 'Registration' },
+		];
 		return page(response, 200, current.name, `
 			<div class="page-toolbar">
 				<a class="back-link" href="/teacher"><span aria-hidden="true">←</span> All classes</a>
 				<a class="button secondary" href="/classes/${current.id}">Open the student page <span aria-hidden="true">→</span></a>
 			</div>
-			<nav class="section-nav" aria-label="On this page">
-				<a href="#roster">Roster</a><a href="#assignments">Assignments</a><a href="#registration">Registration</a>
+			<nav class="section-nav" aria-label="Class sections">
+				${tabs.map(({ id, label }) => `<a href="${teacherPath}?tab=${id}"${tab === id ? ' aria-current="page"' : ''}>${label}</a>`).join('')}
 			</nav>
-			<div class="class-grid">
-				${teacherRegistration(teacherPath, csrf, current.id, roster.registration(current.id))}
-				<div class="class-content">
-					${teacherRoster(teacherPath, csrf, roster, current.id, accountLinks)}
-					<section id="assignments" class="panel">
-						<h2>Assignments</h2>
-						${assignments.length ? `<div class="row-list">${assignments.map((item) => `<details>
-							<summary><span class="row-name">${h(item.title)}</span><span class="disclosure-label">Manage</span></summary>
-							<div class="detail-body">${assignmentForm(teacherPath + '/assignments', csrf, item)}</div>
-						</details>`).join('')}</div>` : '<p class="muted">This class has no assignments yet.</p>'}
-						<details class="form-disclosure"><summary>New assignment</summary>
-							<div class="detail-body">${assignmentForm(teacherPath + '/assignments', csrf)}</div>
-						</details>
-					</section>
-					${accountLinks.section}
-				</div>
-				<aside class="class-settings">
-					<details class="panel settings-disclosure"><summary>Class settings</summary>
-						<div class="detail-body">${classForm(teacherPath, csrf, teams, current)}</div>
-					</details>
-				</aside>
-			</div>
+			${content}
 		`, 'workspace');
 	}
 	if (request.method === 'POST' && (path === '/teacher/classes' || current)) {
@@ -187,15 +185,17 @@ export async function handleTeacher(
 				throw new HttpError(400, 'Select an existing student team in the GitHub organization.');
 			}
 			const id = store.save(name, teamId, current?.id);
-			return redirect(response, `/teacher/classes/${id}`);
+			return redirect(response, `/teacher/classes/${id}${current ? '?tab=registration' : ''}`);
 		}
 		if (current) {
 			const id = classMatch[3] ? positiveId(classMatch[3]) : undefined;
-			const updated = id !== undefined && classMatch[4]
+			const removing = id !== undefined && classMatch[4];
+			if (removing && form.get('confirm') !== 'remove') throw new HttpError(400, 'Confirm that you want to remove the assignment link.');
+			const updated = removing
 				? store.removeAssignment(current.id, id)
 				: store.saveAssignment(current.id, requiredText(form, 'title', 'Assignment title'), assignmentUrl(form), id);
 			if (!updated) throw new HttpError(404, 'Assignment not found in this class.');
-			return redirect(response, `/teacher/classes/${current.id}`);
+			return redirect(response, `/teacher/classes/${current.id}?tab=assignments`);
 		}
 	}
 	throw new HttpError(404, 'Page not found.');

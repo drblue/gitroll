@@ -177,7 +177,7 @@ button.secondary, .button.secondary {
 button.secondary:hover, .button.secondary:hover { background: var(--neutral-bg); }
 button.danger { color: var(--danger); }
 
-input:not([type="hidden"]), select {
+input:not([type="hidden"], [type="checkbox"]), select {
 	width: 100%;
 	min-width: 0;
 	min-height: 2.75rem;
@@ -232,7 +232,7 @@ label {
 	border-bottom: 2px solid transparent;
 }
 
-.section-nav a:hover, .section-nav a:focus-visible {
+.section-nav a:hover, .section-nav a:focus-visible, .section-nav a[aria-current="page"] {
 	color: var(--accent);
 	border-bottom-color: var(--accent);
 }
@@ -244,10 +244,51 @@ label {
 	gap: 1rem;
 }
 
-.class-grid { grid-template-rows: auto 1fr; }
-.registration-panel { grid-column: 2; grid-row: 1; }
-.class-settings { grid-column: 2; grid-row: 2; min-width: 0; }
-.class-content { grid-column: 1; grid-row: 1 / span 2; display: grid; gap: 1rem; min-width: 0; }
+.class-content { display: grid; gap: 1rem; min-width: 0; }
+
+.teacher-class-list, .assignment-list {
+	list-style: none;
+	padding: 0;
+}
+
+.teacher-class-list li, .assignment-list li {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	flex-wrap: wrap;
+	gap: .5rem 1rem;
+	padding-block: .75rem;
+	border-bottom: 1px solid var(--line);
+}
+
+.class-link {
+	display: inline-flex;
+	align-items: center;
+	gap: .5rem;
+	min-height: 2.75rem;
+	font-weight: 680;
+	overflow-wrap: anywhere;
+}
+
+.class-link span { flex: none; }
+
+dialog.assignment-dialog {
+	margin: auto;
+	width: min(100% - 2rem, 34rem);
+	max-height: calc(100% - 2rem);
+	color: var(--ink);
+}
+
+.assignment-dialog::backdrop { background: rgb(25 20 15 / .65); }
+
+.confirm-checkbox {
+	display: flex;
+	align-items: center;
+	gap: .55rem;
+	min-height: 2.75rem;
+}
+
+.confirm-checkbox input { width: 1.1rem; height: 1.1rem; flex: none; }
 
 .panel {
 	min-width: 0;
@@ -383,8 +424,7 @@ details[open] > summary::after { transform: rotate(225deg); margin-bottom: -.2re
 .student-note { border-top: 1px solid var(--line); padding-top: .9rem; font-size: .88rem; }
 
 @media (max-width: 53rem) {
-	.overview-grid, .class-grid { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto; }
-	.registration-panel, .class-content, .class-settings { grid-column: auto; grid-row: auto; }
+	.overview-grid, .class-grid { grid-template-columns: minmax(0, 1fr); }
 }
 
 @media (max-width: 33rem) {

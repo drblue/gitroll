@@ -28,7 +28,10 @@ export async function setup(t: TestContext, override: Partial<GitHub> | { privat
 				id: Number(code),
 				username: code === '42' ? 'renamed-teacher' : code === '84' ? 'old-teacher-name' : `student-${code}`,
 			}),
-			listTeams: async () => [{ id: 20, name: 'Frontend students' }, { id: 30, name: 'Backend students' }],
+			listTeams: async () => [
+				{ id: 20, name: 'Frontend students', slug: 'classroom50-frontend' },
+				{ id: 30, name: 'Backend students', slug: 'classroom50-backend' },
+			],
 			lookupAccount: async () => undefined,
 			listTeamMembers: async () => [],
 			teamMembership: async (teamId, account) => {

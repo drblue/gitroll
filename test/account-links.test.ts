@@ -136,7 +136,8 @@ test('a teacher can reset an account link when its in-flight enrollment has fini
 	assert.equal((await teacher.request(path + '/roster', { csrf, name: 'Agneta' })).status, 303);
 	assert.equal((await teacher.request(path + '/registration', { csrf, action: 'open' })).status, 303);
 	const html = await (await teacher.request(path)).text();
-	const registration = html.match(/href="(\/register\/\d+\/[\w-]+)"/)?.[1];
+	const registrationPage = await (await teacher.request(path + '?tab=registration')).text();
+	const registration = registrationPage.match(/href="(\/register\/\d+\/[\w-]+)"/)?.[1];
 	assert(registration);
 	const entry = rosterRow(html, 'Agneta');
 	const student = app.browser();

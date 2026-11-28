@@ -117,7 +117,7 @@ async function runEnrollment(t: TestContext, startsOutside: boolean, revokeBefor
 	const csrf = await teacher.csrf(path);
 	assert.equal((await teacher.request(path + '/roster', { csrf, name: 'Agneta' })).status, 303);
 	assert.equal((await teacher.request(path + '/registration', { csrf, action: 'open' })).status, 303);
-	const html = await (await teacher.request(path)).text();
+	const html = await (await teacher.request(path + '?tab=registration')).text();
 	const link = html.match(/href="(\/register\/\d+\/[\w-]+)"/)?.[1];
 	assert(link);
 	const browser = app.browser();

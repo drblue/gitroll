@@ -10,7 +10,7 @@ async function openClass(teacher: Awaited<ReturnType<typeof teacherBrowser>>, na
 	assert.equal((await teacher.request(teacherPath + '/assignments', {
 		csrf, title: 'Web project', url: 'https://classroom50.example/projekt',
 	})).status, 303);
-	const html = await (await teacher.request(teacherPath)).text();
+	const html = await (await teacher.request(teacherPath + '?tab=registration')).text();
 	const link = html.match(/href="(\/register\/\d+\/[\w-]+)"/)?.[1];
 	assert(link);
 	return { teacherPath, csrf, link, studentPath: teacherPath.replace('/teacher', '') };

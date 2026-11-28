@@ -38,9 +38,11 @@ test('a teacher can manage separate classes and assignment lists', async (t) => 
 	assert.notEqual(front, back);
 	assert.equal((await teacher.request(front, { csrf, name: 'Web development', teamId: '20' })).status, 303);
 
-	assert.equal((await teacher.request(front + '/assignments', {
-		csrf, title: 'First assignment', url: 'https://classroom50.example/first',
-	})).status, 303);
+	const created = await teacher.request(front + '/assignments', {
+		csrf, title: 'First assignment', url: 'https://classroom50.org/course-org/frontend/assignments/first/accept?k=example',
+	});
+	assert.equal(created.status, 303);
+	assert.equal(created.headers.get('location'), front + '?tab=assignments');
 	assert.equal((await teacher.request(front + '/assignments', {
 		csrf, title: 'Second assignment', url: 'https://classroom50.example/second',
 	})).status, 303);
@@ -48,11 +50,30 @@ test('a teacher can manage separate classes and assignment lists', async (t) => 
 		csrf, title: 'Invalid link', url: 'javascript:alert(1)',
 	})).status, 400);
 
-	const frontPage = await (await teacher.request(front)).text();
+	const dashboard = await (await teacher.request('/teacher')).text();
+	assert.match(dashboard, /href="https:\/\/classroom50\.org\/course-org\/frontend">Open in Classroom 50/);
+	assert.match(dashboard, /href="https:\/\/classroom50\.org\/course-org\/backend">Open in Classroom 50/);
+	const roster = await (await teacher.request(front)).text();
+	assert.match(roster, /aria-current="page">Roster/);
+	assert.match(roster, /Class roster/);
+	assert.doesNotMatch(roster, /New assignment|Class registration link/);
+	const registration = await (await teacher.request(front + '?tab=registration')).text();
+	assert.match(registration, /aria-current="page">Registration/);
+	assert.match(registration, /Class registration link/);
+	assert.doesNotMatch(registration, /Class roster|New assignment/);
+
+	const assignmentsPath = front + '?tab=assignments';
+	const frontPage = await (await teacher.request(assignmentsPath)).text();
 	assert.match(frontPage, /Web development/);
 	assert.match(frontPage, /First assignment/);
 	assert.match(frontPage, /Second assignment/);
-	const backPage = await (await teacher.request(back)).text();
+	assert.match(frontPage, /aria-current="page">Assignments/);
+	assert.match(frontPage, /commandfor="new-assignment" command="show-modal">New assignment/);
+	assert.match(frontPage, /href="https:\/\/classroom50\.org\/course-org\/frontend\/assignments\/first\/settings">Edit in Classroom 50/);
+	assert.match(frontPage, /href="https:\/\/classroom50\.org\/course-org\/frontend\/assignments\/first">View in Classroom 50/);
+	assert.match(frontPage, /value="https:\/\/classroom50\.org\/course-org\/frontend\/assignments\/first\/accept\?k=example"/);
+	assert.doesNotMatch(frontPage, /Class roster|Class registration link/);
+	const backPage = await (await teacher.request(back + '?tab=assignments')).text();
 	assert.match(backPage, /System/);
 	assert.doesNotMatch(backPage, /Web development|First assignment|Second assignment/);
 
@@ -65,11 +86,14 @@ test('a teacher can manage separate classes and assignment lists', async (t) => 
 	assert.equal((await teacher.request(editPath, {
 		csrf, title: 'Updated assignment', url: 'https://classroom50.example/updated',
 	})).status, 303);
-	const edited = await (await teacher.request(front)).text();
+	const edited = await (await teacher.request(assignmentsPath)).text();
 	assert.match(edited, /Updated assignment/);
 	assert.match(edited, /https:\/\/classroom50\.example\/updated/);
-	assert.equal((await teacher.request(editPath + '/delete', { csrf })).status, 303);
-	assert.doesNotMatch(await (await teacher.request(front)).text(), /Updated assignment/);
+	assert.equal((await teacher.request(editPath + '/delete', { csrf })).status, 400);
+	assert.match(await (await teacher.request(assignmentsPath)).text(), /Updated assignment/);
+	assert.equal((await teacher.request(crossover + '/delete', { csrf, confirm: 'remove' })).status, 404);
+	assert.equal((await teacher.request(editPath + '/delete', { csrf, confirm: 'remove' })).status, 303);
+	assert.doesNotMatch(await (await teacher.request(assignmentsPath)).text(), /Updated assignment/);
 });
 
 test('only an active member of the selected student team can open its assignments', async (t) => {

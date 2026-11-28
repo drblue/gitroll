@@ -14,7 +14,7 @@ async function openClass(teacher: Teacher, teamId: number) {
 	assert.equal((await teacher.request(teacherPath + '/assignments', {
 		csrf, title: 'Web project ' + teamId, url: 'https://classroom50.example/projekt/' + teamId,
 	})).status, 303);
-	const html = await (await teacher.request(teacherPath)).text();
+	const html = await (await teacher.request(teacherPath + '?tab=registration')).text();
 	const link = html.match(/href="(\/register\/\d+\/[\w-]+)"/)?.[1];
 	assert(link);
 	return {

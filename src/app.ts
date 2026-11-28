@@ -64,12 +64,12 @@ export function createApp(config: AppConfig, options: { github?: GitHub } = {}) 
 		}
 		if (path === '/teacher' || path.startsWith('/teacher/')) {
 			if (!session) {
-				return page(response, 401, 'Teacher dashboard', `<section class="panel student-panel"><a class="button" href="${h(signInLink(request.method === 'GET' ? path : '/teacher'))}">Sign in with GitHub</a></section>`);
+				return page(response, 401, 'Teacher dashboard', `<section class="panel student-panel"><a class="button" href="${h(signInLink(request.method === 'GET' ? path + url.search : '/teacher'))}">Sign in with GitHub</a></section>`);
 			}
 			if (!config.teacherIds.has(session.account.id)) {
 				throw new HttpError(403, 'This GitHub account does not have access to the teacher dashboard.');
 			}
-			return handleTeacher(request, response, path, session.account.username, session.csrf, classes, github, roster, enrollment, classAccess);
+			return handleTeacher(request, response, url, session.account.username, session.csrf, classes, github, roster, enrollment, classAccess, config.github.organization);
 		}
 		const registrationMatch = /^\/register\/(\d+)\/([A-Za-z0-9_-]{43})$/.exec(path);
 		const studentClass = /^\/classes\/(\d+)$/.exec(path);
