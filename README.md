@@ -53,3 +53,7 @@ Students outside the organization accept the organization invitation in GitHub, 
 Closing registration or replacing the link leaves confirmed account links usable through the class student page. The class's student team is fixed after the first confirmed registration.
 
 The team picker shows secret Classroom 50 teams with a `classroom50-` slug. Create classrooms with their student teams before adding them to Git Invited. [Classroom 50 team model](https://github.com/foundation50/classroom50/wiki/How-Classroom-50-Works#from-invitation-to-enrollment)
+
+## Planned native assignments
+
+The [native assignments PRD](docs/native-assignments.md) describes the next workflow for private student repositories, deadline review and bulk cloning. Its [pilot plan](docs/native-assignments-verification.md) defines the checks before rollout.

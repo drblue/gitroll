@@ -36,3 +36,27 @@ The Classroom 50 link students use to accept an assignment.
 
 **Student repository**:
 The private GitHub repository Classroom 50 creates from the assignment template after a student accepts the assignment.
+
+## Native assignments
+
+The definitions above describe the Classroom 50 workflow. The following terms apply to the planned native workflow in the same class context. [Native assignments PRD](docs/native-assignments.md)
+
+**Native assignment**
+
+Coursework that Gitroll provisions directly in the configured GitHub organization. A confirmed, active roster account link establishes eligibility for that class's native assignments.
+
+**Acceptance**
+
+The student's decision to start an assignment. Gitroll records it independently of whether the student has accepted GitHub's invitation to the private repository.
+
+**Starter revision**
+
+The version of the template captured when the first student accepts. Its files supply the initial contents of every student repository for that assignment.
+
+**Effective deadline**
+
+The individual extension when one has been granted, otherwise the assignment deadline.
+
+**Deadline version**
+
+The verified state of the student's default branch at the effective deadline, preserved for the teacher to open or clone.
