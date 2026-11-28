@@ -102,66 +102,11 @@ components:
 
 # Git Rolling design system
 
-## Overview
+<!-- impeccable:design-map -->
+The student's roster name leads each row. Keep the GitHub account secondary, write out each status beside its dot and place student-specific actions inside the row disclosure. Teacher and student views follow the device’s light or dark appearance.
 
-**Creative North Star: "The class roster"**
+[Full design system](.impeccable/design-full.md) · [Interactive assignment review example](docs/assignment-review-preview.html)
 
-The class roster is the teacher’s reference. Names sit on a shared left edge, with GitHub identities and registration states alongside them. Student pages use a single column to present the current step and its consequence.
+## Deadline comparison
 
-**Key characteristics**
-
-- A dark brand bar carries the product mark and session controls.
-- Ruled rows keep roster entries aligned as names wrap.
-- Written states and a colored dot make registration progress easy to scan.
-
-## Colors
-
-Terracotta marks primary actions, links, focus and the current class section. The light scheme uses warm paper surfaces and dark ink. The system dark scheme pairs charcoal surfaces with cream text and a lighter peach accent. The header retains its dark fill in both schemes. Use the muted foreground for account names and counts. Pair status text with its matching neutral, green, amber or red background.
-
-Teacher and student views follow `prefers-color-scheme` on first paint and while open. Use the shared light and dark color tokens for native controls, surfaces, text and state highlights.
-
-## Typography
-
-Page titles and section headings inherit the body family. Use the larger page title for the class name and the smaller section title for the task. Roster names carry more weight than account handles. Counts use tabular numerals so digits line up.
-
-**The roster name rule.** Lead each roster entry with the student’s name. Keep the GitHub account visually secondary.
-
-## Layout
-
-Center the teacher workspace within an 80rem shell. At 60rem and wider, class navigation occupies a 10–12rem rail beside the active panel. Below that breakpoint, section names form a wrapping strip above the panel. Overview columns stack at 53rem and below. Student pages use a centered column up to 36rem wide.
-
-At 40rem and below, place a linked account beneath its roster name, omit the empty account placeholder and keep the state and disclosure chevron on the right. The roster filter and student action buttons span the available width.
-
-## Elevation & Depth
-
-A thin border separates each panel from the canvas. Horizontal rules divide neighboring records. Selection and expanded roster rows use tinted fills. Assignment dialogs add a dark translucent backdrop. Resting panels have no shadow.
-
-## Shapes
-
-Panel corners are softer than button and field corners. Status labels have compact, slightly rounded corners and a circular dot. Disclosure chevrons rotate when their rows open.
-
-## Components
-
-- **Buttons and fields.** Give controls a minimum height of 2.75rem. Use a solid accent for the primary action and an outlined surface for secondary actions. Keyboard focus gets a two-pixel outline with a three-pixel offset. Buttons shift down one pixel when pressed.
-- **Section navigation.** Pair icon and label in the desktop rail. Its current section has an accent label on a tinted fill. The compact strip uses text and an accent underline.
-- **Roster rows.** Align the name, GitHub account, registration state and chevron with their column headers. Each row opens in place to reveal its account details and available actions.
-- **Student panels.** Use one heading and a short instruction. Keep the sign-in permissions note below the action, separated by a rule.
-
-### Deadline comparison
-
-In each student's review details, compare the full Git IDs of the current default-branch revision and the verified revision at that student's effective deadline. Abbreviate IDs only for display. Use enough characters to distinguish the revisions.
-
-| Comparison | Display |
-| --- | --- |
-| Same revision | Show one hash under **Current and at deadline**. Keep the current repository and the preserved deadline version accessible. |
-| Different revisions | Show the deadline hash on its normal surface. Highlight the current hash with the theme's `--warning-bg` and `--warning` tokens and the label **Changed since deadline**. |
-| No comparable deadline revision | Show the applicable state, such as a future deadline, an empty repo, no repo at the cutoff or unverified history. Omit the comparison highlight. With no deadline, show the current version only. |
-
-Push activity has its own actor, branch and time. A late push to a side branch can coexist with **Current and at deadline**. A changed revision alone does not identify who pushed it. [Assignment review example](docs/assignment-review-preview.html)
-
-## Do's and Don'ts
-
-- Do keep a status label visible beside its colored dot.
-- Do keep actions for a single student inside that student’s disclosure.
-- Don't substitute a GitHub username for a known roster name.
-- Don't rely on the desktop column headers to explain a status on a phone.
+Compare full Git IDs. Matching revisions share one hash labelled **Current and at deadline**. When they differ, highlight the current revision and label it **Changed since deadline**. Keep the push actor, branch and time separate from the revision comparison. [Full comparison rules and unresolved states](.impeccable/design-full.md#deadline-comparison)

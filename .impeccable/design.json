@@ -1,6 +1,6 @@
 {
 	"schemaVersion": 2,
-	"generatedAt": "2026-11-28T13:18:56Z",
+	"generatedAt": "2026-11-28T14:00:21Z",
 	"title": "Design System: Git Rolling",
 	"extensions": {
 		"colorMeta": {
@@ -568,6 +568,10 @@
 				"value": "40rem"
 			},
 			{
+				"name": "Stacked assignment review (maximum)",
+				"value": "43rem"
+			},
+			{
 				"name": "Stacked overview (maximum)",
 				"value": "53rem"
 			},
@@ -648,6 +652,16 @@
 				"name": "The roster name rule",
 				"body": "Lead each roster entry with the student’s name. Keep the GitHub account visually secondary.",
 				"section": "typography"
+			},
+			{
+				"name": "System appearance",
+				"body": "Teacher and student views follow the device’s color scheme on first paint and when it changes. Use the shared light and dark tokens for controls and highlights.",
+				"section": "colors"
+			},
+			{
+				"name": "Deadline comparison",
+				"body": "Compare the full Git IDs. Show one hash labelled “Current and at deadline” when they match. When verified revisions differ, highlight only the current revision with the warning tokens and “Changed since deadline”. Show the applicable state when comparison is unavailable. Report push actor, branch and time separately.",
+				"section": "colors"
 			}
 		],
 		"dos": [
