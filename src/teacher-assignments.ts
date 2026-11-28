@@ -46,8 +46,8 @@ export function teacherAssignments(path: string, csrf: string, assignments: Assi
 				<strong class="row-name">${h(assignment.title)}</strong>
 				<div class="row-actions">
 					<button class="secondary" type="button" commandfor="assignment-${assignment.id}" command="show-modal">Edit</button>
-					${classroom50 ? `<a class="button secondary" href="${h(classroom50)}/settings">Edit in Classroom 50</a>` : ''}
-					<a class="button secondary" href="${h(classroom50 ?? assignment.url)}">View in Classroom 50</a>
+					${classroom50 ? `<a class="button secondary" href="${h(classroom50)}/settings" target="_blank" rel="noopener noreferrer">Edit in Classroom 50</a>` : ''}
+					<a class="button secondary" href="${h(classroom50 ?? assignment.url)}" target="_blank" rel="noopener noreferrer">View in Classroom 50</a>
 				</div>
 			</li>`;
 		}).join('')}</ul>` : '<p class="muted">This class has no assignments yet.</p>'}

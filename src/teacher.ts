@@ -124,7 +124,7 @@ export async function handleTeacher(
 				const external = slug && `https://classroom50.org/${encodeURIComponent(organization)}/${encodeURIComponent(slug)}`;
 				return `<li>
 					<a class="class-link" href="/teacher/classes/${item.id}">${h(item.name)} <span class="link-arrow" aria-hidden="true">→</span></a>
-					${external ? `<a class="button secondary" href="${h(external)}">Open in Classroom 50</a>` : ''}
+					${external ? `<a class="button secondary" href="${h(external)}" target="_blank" rel="noopener noreferrer">Open in Classroom 50</a>` : ''}
 				</li>`;
 			}).join('')}</ul>`
 			: '<p class="muted">You have no classes yet.</p>';
@@ -142,38 +142,33 @@ export async function handleTeacher(
 		const teacherPath = `/teacher/classes/${current.id}`;
 		const requestedTab = url.searchParams.get('tab');
 		const tab = requestedTab === 'assignments' || requestedTab === 'registration' ? requestedTab : 'roster';
-		let content: string;
-		if (tab === 'assignments') {
-			content = teacherAssignments(teacherPath + '/assignments', csrf, store.assignments(current.id));
-		} else if (tab === 'registration') {
-			const teams = await github.listTeams();
-			content = `<div class="class-grid">
-				${teacherRegistration(teacherPath, csrf, current.id, roster.registration(current.id))}
-				<details class="panel settings-disclosure"><summary>Class settings</summary>
-					<div class="detail-body">${classForm(teacherPath, csrf, teams, current)}</div>
-				</details>
-			</div>`;
-		} else {
-			const accountLinks = await accountLinkControls(teacherPath, csrf, github, roster, current, access);
-			content = `<div class="class-content">
+		const [teams, accountLinks] = await Promise.all([
+			github.listTeams().catch(() => undefined),
+			accountLinkControls(teacherPath, csrf, github, roster, current, access),
+		]);
+		const tabs = [
+			{ id: 'roster', label: 'Roster', content: `<div class="class-content">
 				${teacherRoster(teacherPath, csrf, roster, current.id, accountLinks)}
 				${accountLinks.section}
-			</div>`;
-		}
-		const tabs = [
-			{ id: 'roster', label: 'Roster' },
-			{ id: 'assignments', label: 'Assignments' },
-			{ id: 'registration', label: 'Registration' },
+			</div>` },
+			{ id: 'assignments', label: 'Assignments', content: teacherAssignments(teacherPath + '/assignments', csrf, store.assignments(current.id)) },
+			{ id: 'registration', label: 'Registration', content: `<div class="class-grid">
+				${teacherRegistration(teacherPath, csrf, current.id, roster.registration(current.id))}
+				<details class="panel settings-disclosure"><summary>Class settings</summary>
+					<div class="detail-body">${teams ? classForm(teacherPath, csrf, teams, current) : '<p>GitHub could not load the student teams. Reload the page to try again.</p>'}</div>
+				</details>
+			</div>` },
 		];
 		return page(response, 200, current.name, `
 			<div class="page-toolbar">
 				<a class="back-link" href="/teacher"><span aria-hidden="true">←</span> All classes</a>
 				<a class="button secondary" href="/classes/${current.id}">Open the student page <span aria-hidden="true">→</span></a>
 			</div>
-			<nav class="section-nav" aria-label="Class sections">
-				${tabs.map(({ id, label }) => `<a href="${teacherPath}?tab=${id}"${tab === id ? ' aria-current="page"' : ''}>${label}</a>`).join('')}
+			<nav class="section-nav" data-class-tabs aria-label="Class sections">
+				${tabs.map(({ id, label }) => `<a id="${id}-tab" data-tab="${id}" href="${teacherPath}?tab=${id}"${tab === id ? ' aria-current="page"' : ''}>${label}</a>`).join('')}
 			</nav>
-			${content}
+			${tabs.map(({ id, content }) => `<div id="${id}-panel"${tab === id ? '' : ' hidden'}>${content}</div>`).join('')}
+			<script type="module" src="/class-tabs.js"></script>
 		`, 'workspace');
 	}
 	if (request.method === 'POST' && (path === '/teacher/classes' || current)) {

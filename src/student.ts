@@ -16,7 +16,7 @@ export function studentSignIn(response: ServerResponse, className: string, next:
 
 export function studentAssignments(response: ServerResponse, className: string, assignments: Assignment[]) {
 	const list = assignments.length
-		? `<ul class="link-list">${assignments.map(({ url, title }) => `<li><a href="${h(url)}">${h(title)}<span class="link-arrow" aria-hidden="true">↗</span></a></li>`).join('')}</ul>`
+		? `<ul class="link-list">${assignments.map(({ url, title }) => `<li><a href="${h(url)}" target="_blank" rel="noopener noreferrer">${h(title)}<span class="link-arrow" aria-hidden="true">↗</span></a></li>`).join('')}</ul>`
 		: '<p>There are no assignments yet.</p>';
 	return page(response, 200, className, `<section class="panel student-panel">
 		<div class="section-heading"><h2>Assignments in Classroom 50</h2><span class="status" data-tone="success">Class member</span></div>

@@ -51,16 +51,20 @@ test('a teacher can manage separate classes and assignment lists', async (t) => 
 	})).status, 400);
 
 	const dashboard = await (await teacher.request('/teacher')).text();
-	assert.match(dashboard, /href="https:\/\/classroom50\.org\/course-org\/frontend">Open in Classroom 50/);
-	assert.match(dashboard, /href="https:\/\/classroom50\.org\/course-org\/backend">Open in Classroom 50/);
+	assert.match(dashboard, /href="https:\/\/classroom50\.org\/course-org\/frontend" target="_blank" rel="noopener noreferrer">Open in Classroom 50/);
+	assert.match(dashboard, /href="https:\/\/classroom50\.org\/course-org\/backend" target="_blank" rel="noopener noreferrer">Open in Classroom 50/);
 	const roster = await (await teacher.request(front)).text();
 	assert.match(roster, /aria-current="page">Roster/);
 	assert.match(roster, /Class roster/);
-	assert.doesNotMatch(roster, /New assignment|Class registration link/);
+	assert.match(roster, /id="roster-panel">/);
+	assert.match(roster, /id="assignments-panel" hidden>/);
+	assert.match(roster, /id="registration-panel" hidden>/);
 	const registration = await (await teacher.request(front + '?tab=registration')).text();
 	assert.match(registration, /aria-current="page">Registration/);
 	assert.match(registration, /Class registration link/);
-	assert.doesNotMatch(registration, /Class roster|New assignment/);
+	assert.match(registration, /id="registration-panel">/);
+	assert.match(registration, /id="roster-panel" hidden>/);
+	assert.match(registration, /id="assignments-panel" hidden>/);
 
 	const assignmentsPath = front + '?tab=assignments';
 	const frontPage = await (await teacher.request(assignmentsPath)).text();
@@ -69,10 +73,13 @@ test('a teacher can manage separate classes and assignment lists', async (t) => 
 	assert.match(frontPage, /Second assignment/);
 	assert.match(frontPage, /aria-current="page">Assignments/);
 	assert.match(frontPage, /commandfor="new-assignment" command="show-modal">New assignment/);
-	assert.match(frontPage, /href="https:\/\/classroom50\.org\/course-org\/frontend\/assignments\/first\/settings">Edit in Classroom 50/);
-	assert.match(frontPage, /href="https:\/\/classroom50\.org\/course-org\/frontend\/assignments\/first">View in Classroom 50/);
+	assert.match(frontPage, /href="https:\/\/classroom50\.org\/course-org\/frontend\/assignments\/first\/settings" target="_blank" rel="noopener noreferrer">Edit in Classroom 50/);
+	assert.match(frontPage, /href="https:\/\/classroom50\.org\/course-org\/frontend\/assignments\/first" target="_blank" rel="noopener noreferrer">View in Classroom 50/);
 	assert.match(frontPage, /value="https:\/\/classroom50\.org\/course-org\/frontend\/assignments\/first\/accept\?k=example"/);
-	assert.doesNotMatch(frontPage, /Class roster|Class registration link/);
+	assert.match(frontPage, /id="assignments-panel">/);
+	assert.match(frontPage, /id="roster-panel" hidden>/);
+	assert.match(frontPage, /id="registration-panel" hidden>/);
+	assert.match(frontPage, /<script type="module" src="\/class-tabs\.js">/);
 	const backPage = await (await teacher.request(back + '?tab=assignments')).text();
 	assert.match(backPage, /System/);
 	assert.doesNotMatch(backPage, /Web development|First assignment|Second assignment/);
@@ -126,7 +133,7 @@ test('only an active member of the selected student team can open its assignment
 	const assignments = await member.request(frontStudent);
 	assert.equal(assignments.status, 200);
 	const list = await assignments.text();
-	assert.match(list, /href="https:\/\/classroom50\.example\/frontend">Web project(?:<span[^>]*>.*?<\/span>)?<\/a>/);
+	assert.match(list, /href="https:\/\/classroom50\.example\/frontend" target="_blank" rel="noopener noreferrer">Web project(?:<span[^>]*>.*?<\/span>)?<\/a>/);
 	assert.doesNotMatch(list, /Systems project/);
 
 	const otherClass = await member.request(backStudent);

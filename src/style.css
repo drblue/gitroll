@@ -232,7 +232,7 @@ label {
 	border-bottom: 2px solid transparent;
 }
 
-.section-nav a:hover, .section-nav a:focus-visible, .section-nav a[aria-current="page"] {
+.section-nav a:hover, .section-nav a:focus-visible, .section-nav a[aria-current="page"], .section-nav a[aria-selected="true"] {
 	color: var(--accent);
 	border-bottom-color: var(--accent);
 }
