@@ -470,6 +470,10 @@ details[open] > summary::after { transform: rotate(225deg); margin-bottom: -.2re
 .roster-filter input { font-weight: 450; }
 .roster-filter [role="status"] { font-size: .84rem; }
 .roster-tools { max-width: 100%; }
+.roster-tools .form-disclosure { border: 0; padding-inline: 0; }
+.roster-tools .form-disclosure > summary { padding-inline: .7rem; color: var(--accent); }
+.roster-tools .form-disclosure > summary:hover { background: var(--neutral-bg); }
+.roster-tools .form-disclosure[open] > .detail-body { padding-inline: .7rem; }
 .roster-tools summary { font-size: .87rem; gap: .75rem; }
 .roster-tools .form-disclosure[open] { max-width: 24rem; }
 
@@ -511,6 +515,7 @@ details[open] > summary::after { transform: rotate(225deg); margin-bottom: -.2re
 .link-list a:hover { background: var(--neutral-bg); }
 
 .student-panel { padding: clamp(1.3rem, 4vw, 2.1rem); }
+.student-panel + .student-panel, #assignments-panel > .panel + .panel { margin-block-start: 1rem; }
 .student-panel > .button { margin-block: 1.25rem .3rem; }
 .student-panel .stack { margin-top: 1.15rem; }
 .student-note { border-top: 1px solid var(--line); padding-top: .9rem; font-size: .88rem; }
@@ -539,3 +544,30 @@ details[open] > summary::after { transform: rotate(225deg); margin-bottom: -.2re
 @media (prefers-reduced-motion: reduce) {
 	*, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+.review-context { color:var(--muted); margin-block: .5rem 1.5rem; }
+.review-row { border-top:1px solid var(--line); }
+.review-row > summary { display:grid; grid-template-columns:minmax(9rem,1.4fr) minmax(9rem,1fr) minmax(10rem,1.2fr) .6rem; padding:.85rem .4rem; gap:.75rem; }
+.review-row small { display:block; font-weight:450; color:var(--muted); overflow-wrap:anywhere; }
+.review-row dl { display:grid; grid-template-columns:minmax(8rem,1fr) 2fr; gap:.5rem 1rem; margin:0; padding:1rem; background:var(--canvas); }
+.review-row dt { color:var(--muted); }
+.review-row dd { margin:0; overflow-wrap:anywhere; }
+.changed-revision {
+	display:inline-block;
+	padding:.15rem .5rem;
+	border-radius:.3rem;
+	background:var(--warning-bg);
+	color:var(--warning);
+}
+@media(max-width:43rem) {
+	.review-row > summary { grid-template-columns:minmax(0,1fr) auto; gap:.35rem; }
+	.review-row > summary > span { grid-column:1; }
+	.review-row > summary::after { grid-row:1; grid-column:2; }
+	.review-row dl { grid-template-columns:1fr; gap:.15rem; }
+	.review-row dd + dt { margin-top:.6rem; }
+}
+.snapshot-code { overflow: auto; padding: 1rem; background: var(--canvas); }
+.review-row > .form-disclosure { margin: .5rem 1rem 1rem; }
+.review-row > summary > span { min-width: 0; overflow-wrap: anywhere; }
+.review-row dd ul { margin: 0; padding-inline-start: 1.25rem; }
+.review-row dd li + li { margin-top: .3rem; }

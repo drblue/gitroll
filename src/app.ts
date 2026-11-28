@@ -1,6 +1,11 @@
 import { createServer } from 'node:http';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { createNativeAssignments, nativeStudentAssignments } from './native-assignments.ts';
+import { createNativeReview } from './native-review.ts';
+import type { HistorySource } from './native-history.ts';
+import { createCloneApi, createCloneSource } from './native-clone.ts';
 import { classStore, openDatabase } from './database.ts';
 import { assertClassAccess, classAccessStore, createClassAccess } from './class-access.ts';
 import { createEnrollment } from './enrollment.ts';
@@ -11,21 +16,30 @@ import { createGitHub, GitHubError } from './github.ts';
 import type { GitHub, GitHubConfig } from './github.ts';
 import { escapeHtml as h, expiredForm, HttpError, page, positiveId, readForm, redirect } from './http.ts';
 import { createSessions, signInLink } from './session.ts';
-import { studentAssignments, studentRegistrationStatus, studentRoster, studentSignIn } from './student.ts';
+import { studentAssignments, registrationStatusPanel, studentRegistrationStatus, studentRoster, studentSignIn } from './student.ts';
 
 export type AppConfig = {
 	databasePath: string;
+	historyDir?: string;
+	webhookSecret?: string;
 	origin: string;
 	teacherIds: ReadonlySet<number>;
 	github: GitHubConfig;
 };
 
-export function createApp(config: AppConfig, options: { github?: GitHub } = {}) {
+export function createApp(config: AppConfig, options: { github?: GitHub; historySource?: HistorySource } = {}) {
 	const github = options.github ?? createGitHub(config.github, config.origin);
 	const sessions = createSessions(config.origin, github);
 	const db = openDatabase(config.databasePath);
 	const classes = classStore(db);
 	const roster = rosterStore(db);
+	const organization = config.github.organization;
+	const native = createNativeAssignments(db, github.native, organization, config.teacherIds);
+	const review = createNativeReview({
+		db, native, github: github.native, organization, roster, source: options.historySource,
+		archiveDir: config.historyDir ?? join(dirname(config.databasePath), 'history'),
+	});
+	const clone = createCloneApi(config.teacherIds, createCloneSource(classes, roster, native, review));
 	const invitations = invitationStore(db);
 	const access = classAccessStore(db);
 	const classAccess = createClassAccess(github, classes, roster, invitations, access);
@@ -39,6 +53,10 @@ export function createApp(config: AppConfig, options: { github?: GitHub } = {}) 
 		const url = new URL(request.url ?? '/', config.origin);
 		const path = url.pathname;
 		const session = sessions.get(request);
+		if (path.startsWith('/api/clone/')) return clone.api(request, response, url);
+		if (path === '/webhooks/github' && request.method === 'POST') {
+			return review.handleWebhook(request, response, config.webhookSecret);
+		}
 		if (request.method === 'GET' && path === '/style.css') {
 			response.writeHead(200, { 'Content-Type': 'text/css; charset=utf-8' });
 			response.end(css);
@@ -75,7 +93,50 @@ export function createApp(config: AppConfig, options: { github?: GitHub } = {}) 
 			if (!config.teacherIds.has(session.account.id)) {
 				throw new HttpError(403, 'This GitHub account does not have access to the teacher dashboard.');
 			}
-			return handleTeacher(request, response, url, session.account.username, session.csrf, classes, github, roster, enrollment, classAccess, config.github.organization);
+			if (path === '/teacher/cli') return clone.teacher(request, response, session.account, session.csrf);
+			if (await review.handleTeacher(request, response, url, { account: session.account.username, csrf: session.csrf })) return;
+			return handleTeacher(request, response, url, session.account.username, session.csrf, classes, github, roster, enrollment, classAccess, organization, native);
+		}
+		const repository = /^\/classes\/(\d+)\/native\/(\d+)\/(repository|invitation)$/.exec(path);
+		if (request.method === 'GET' && repository) {
+			if (!session) throw new HttpError(401, 'Sign in to your class to open this repository.');
+			const classId = positiveId(repository[1]), assignmentId = positiveId(repository[2]);
+			const accountId = session.account.id;
+			function ownedRepository() {
+				assertClassAccess(access, classId, accountId);
+				const entry = roster.linkedEntry(classId, accountId);
+				const acceptance = entry && native.find(classId, assignmentId) && native.acceptance(assignmentId, entry.id);
+				if (!acceptance?.repoId || acceptance.accountId !== accountId || !['ready', 'pending'].includes(acceptance.status)) {
+					throw new HttpError(403, 'This repository is unavailable for your class registration.');
+				}
+				return acceptance.repoId;
+			}
+			const id = ownedRepository();
+			const remote = await review.repositoryUrl(id).catch(() => {
+				throw new HttpError(502, 'GitHub could not verify the private repository. Retry from your class page.');
+			});
+			if (ownedRepository() !== id) throw new HttpError(409, 'Your assignment repository changed. Reload the page.');
+			return redirect(response, remote.replace(/\.git$/, '') + (repository[3] === 'invitation' ? '/invitations' : ''));
+		}
+		const start = /^\/classes\/(\d+)\/native\/(\d+)\/start$/.exec(path);
+		if (request.method === 'POST' && start) {
+			if (!session) throw expiredForm();
+			await readForm(request, session.csrf);
+			const classId = positiveId(start[1]);
+			const current = classes.find(classId);
+			if (!current) throw new HttpError(404, 'Class not found.');
+			const linked = roster.linkedEntry(classId, session.account.id);
+			if (!linked) throw new HttpError(403, 'Register with your class before starting a native assignment.');
+			const eligible = () => {
+				assertClassAccess(access, classId, session.account.id);
+				if (roster.linkedEntry(classId, session.account.id)?.id !== linked.id) {
+					throw new HttpError(409, 'Your class registration has changed. Ask your teacher to check your account link.');
+				}
+			};
+			await enrollment.runForAccount(session.account.id, () =>
+				native.start(classId, current.slug, positiveId(start[2]), linked.id, session.account, eligible,
+					() => new Set(roster.entries(classId).flatMap((entry) => entry.account ? [entry.account.id] : []))));
+			return redirect(response, `/classes/${classId}`);
 		}
 		const registrationMatch = /^\/register\/(\d+)\/([A-Za-z0-9_-]{43})$/.exec(path);
 		const studentClass = /^\/classes\/(\d+)$/.exec(path);
@@ -92,7 +153,8 @@ export function createApp(config: AppConfig, options: { github?: GitHub } = {}) 
 			if (registrationMatch) {
 				const linked = roster.linkedEntry(classId, account.id);
 				if (linked) throw new HttpError(409, 'Your GitHub account is already linked to a name in this class.');
-				const membership = await github.teamMembership(current.teamId, account).catch(() => {
+				const nativeRegistration = current.teamId === null || native.list(classId).length > 0;
+				const membership = nativeRegistration ? 'none' : await github.teamMembership(current.teamId!, account).catch(() => {
 					throw new HttpError(502, 'GitHub could not verify your membership. Try again.');
 				});
 				assertClassAccess(access, classId, account.id);
@@ -100,6 +162,7 @@ export function createApp(config: AppConfig, options: { github?: GitHub } = {}) 
 				const choice = /^(\d+):(\d+)$/.exec(form.get('entryId') ?? '');
 				if (!choice) throw new HttpError(400, 'Select your name from the class roster.');
 				roster.claim(classId, registrationMatch[2], positiveId(choice[1]), positiveId(choice[2]), account, current.teamId);
+				if (nativeRegistration && current.teamId !== null) return redirect(response, `/classes/${classId}`);
 			} else if (!roster.linkedEntry(classId, account.id)) {
 				throw new HttpError(403, 'Your GitHub account is not linked to a name in this class.');
 			}
@@ -113,20 +176,33 @@ export function createApp(config: AppConfig, options: { github?: GitHub } = {}) 
 			const classId = positiveId(classPath[1]);
 			const current = classes.find(classId);
 			if (!current) throw new HttpError(404, 'Class not found.');
-			if (!session) return studentSignIn(response, current.name, path);
+			if (!session) return studentSignIn(response, current.name, path, current.teamId === null || native.list(classId).length > 0);
 			const { account } = session;
 			assertClassAccess(access, classId, account.id);
-			const membership = await github.teamMembership(current.teamId, account).catch(() => undefined);
+			const assignments = native.list(classId);
+			const membership = current.teamId === null ? 'none' : await github.teamMembership(current.teamId, account).catch(() => undefined);
 			assertClassAccess(access, classId, account.id);
 			const latest = classes.find(classId);
 			if (!latest || latest.teamId !== current.teamId) throw new HttpError(409, 'The class has changed. Reload the page.');
 			const linked = roster.linkedEntry(classId, account.id);
-			if (membership === 'active') {
+			if (linked && (assignments.length || latest.teamId === null)) {
+				const accepted = assignments.flatMap((assignment) => {
+					const a = native.acceptance(assignment.id, linked.id);
+					return a && a.accountId === account.id ? [a] : [];
+				});
+				const personalized = assignments.map((a) => ({ ...a, deadline: review.individualDeadline(a.id, linked.id) ?? a.deadline }));
+				const nativeRows = nativeStudentAssignments(classId, session.csrf, personalized, accepted);
+				const legacy = classes.assignments(classId);
+				const pending = latest.teamId !== null && legacy.length && membership !== 'active'
+					? registrationStatusPanel(latest, linked, session.csrf, invitationUrl) : '';
+				return studentAssignments(response, latest.name, legacy, nativeRows, !!legacy.length && membership === 'active', pending);
+			}
+			if (membership === 'active' && !(registrationMatch && assignments.length && !linked)) {
 				if (linked) roster.setStatus(classId, linked.id, account, 'active');
 				return studentAssignments(response, latest.name, classes.assignments(classId));
 			}
 			if (linked) return studentRegistrationStatus(response, latest, linked, session.csrf, invitationUrl);
-			if (membership === undefined) throw new HttpError(502, 'GitHub could not verify your membership. Try again.');
+			if (membership === undefined && !assignments.length) throw new HttpError(502, 'GitHub could not verify your membership. Try again.');
 			if (registrationMatch) {
 				const registration = roster.registration(classId);
 				if (registration.open && registration.token === registrationMatch[2]) {
@@ -134,6 +210,7 @@ export function createApp(config: AppConfig, options: { github?: GitHub } = {}) 
 				}
 				throw new HttpError(403, 'Registration is closed or the link has been replaced.');
 			}
+			if (current.teamId === null || assignments.length) throw new HttpError(403, 'Use the registration link shared by your teacher to join this class.');
 			throw new HttpError(403, 'Your GitHub account is not a member of this class’s student team.');
 		}
 		throw new HttpError(404, 'Page not found.');
@@ -151,6 +228,8 @@ export function createApp(config: AppConfig, options: { github?: GitHub } = {}) 
 			page(response, status, 'Git Rolling', `<p>${h(message)}</p>`);
 		});
 	});
-	server.once('close', () => db.close());
+	let stopPolling: (() => void | Promise<void>) | undefined;
+	server.once('listening', () => { stopPolling = review.startPolling(); });
+	server.once('close', () => { void Promise.resolve(stopPolling?.()).finally(() => db.close()); });
 	return server;
 }

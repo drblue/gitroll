@@ -1,6 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import { rosterCsv, rosterName } from './csv.ts';
-import { csrfInput, escapeHtml as h, HttpError, positiveId, readForm, readMultipartForm, redirect } from './http.ts';
+import { folderNames } from './folder-names.ts';
+import { rosterCsv, rosterName, structuredName } from './csv.ts';
+import { csrfInput, escapeHtml as h, HttpError, positiveId, page, readForm, readMultipartForm, redirect } from './http.ts';
 import { assertEnrollmentIdle, type EnrollmentPending } from './teacher-account-links.ts';
 import type { Account } from './github.ts';
 import type { EnrollmentStatus, Registration, RosterEntry, rosterStore } from './roster.ts';
@@ -47,9 +48,11 @@ export function teacherRoster(
 		isRevoked(account: Account): boolean;
 		activeAccounts: ReadonlySet<number> | undefined;
 	},
+	started: Map<number, { title: string; path: string }[]>,
 ) {
 	const rosterPath = path + '/roster';
 	const entries = store.entries(classId);
+	const folders = folderNames(entries);
 	return `<section id="roster" class="panel">
 		<div class="section-heading"><h2>Class roster</h2>
 			<span class="list-total">${entries.length} ${entries.length === 1 ? 'student' : 'students'}</span>
@@ -63,16 +66,17 @@ export function teacherRoster(
 		<details class="form-disclosure"><summary>Add name</summary>
 		<form class="stack detail-body" method="post" action="${h(rosterPath)}">
 			${csrfInput(csrf)}
-			<label>Name<input name="name" required maxlength="120"></label>
+			<label>Given names<input name="givenNames" required maxlength="120"></label>
+			<label>Family names<input name="familyNames" required maxlength="120"></label>
 			<label>Display name (optional)<input name="displayName" maxlength="120"></label>
-			<button>Add name</button>
+			<div class="row-actions"><button>Add name</button><button class="secondary" name="preview" value="1" formtarget="_blank">Preview folder</button></div>
 		</form></details>
 		<details class="form-disclosure"><summary>Import names</summary>
 		<form class="stack detail-body" method="post" action="${h(rosterPath)}/import" enctype="multipart/form-data">
 			${csrfInput(csrf)}
-			<p>Enter one name per row. Use the second column for an optional display name.</p>
+			<p>Use a header row: <code>Given names,Family names</code>. Older files with <code>Name,Display name</code> can be imported and split here later.</p>
 			<label>CSV file<input name="file" type="file" accept=".csv,text/csv" required></label>
-			<button>Import CSV</button>
+			<div class="row-actions"><button>Import CSV</button><button class="secondary" name="preview" value="1" formtarget="_blank">Preview folders</button></div>
 		</form></details>
 		</div>
 		</div>
@@ -96,11 +100,16 @@ export function teacherRoster(
 			</form>` : ''}
 			<form class="stack" method="post" action="${h(rosterPath)}/${item.id}">
 				${csrfInput(csrf)}
-				<label>Name<input name="name" required maxlength="120" value="${h(item.name)}"></label>
+				${item.givenNames === null ? `<p>Original roster name: <strong>${h(item.name)}</strong>. Review the name split before cloning.</p>` : ''}
+				<label>Given names<input name="givenNames" required maxlength="120" value="${h(item.givenNames ?? '')}"></label>
+				<label>Family names<input name="familyNames" required maxlength="120" value="${h(item.familyNames ?? '')}"></label>
+				<p>Clone folder: <strong>${h(folders.get(item.id) ?? 'Needs a name split or a unique override')}</strong></p>
+				<label>Folder override (optional)<input name="folderOverride" maxlength="200" value="${h(item.folderOverride ?? '')}"></label>
 				<label>Display name<input name="displayName" maxlength="120" value="${h(item.displayName)}"></label>
-				<button>Save name</button>
+				<div class="row-actions"><button>Save name</button><button class="secondary" name="preview" value="1" formtarget="_blank">Preview folder</button></div>
 			</form>
 			<div class="account-actions">
+			${started.has(item.id) ? `<p>Changing this account link requires checking access to existing work on GitHub. Review ${started.get(item.id)!.map((a) => `<a href="${h(a.path)}">${h(a.title)}</a>`).join(', ')}.</p>` : ''}
 			${accountLinks.forRow(item)}
 			<form class="row-actions" method="post" action="${h(rosterPath)}/${item.id}/delete">
 				${csrfInput(csrf)}
@@ -122,7 +131,9 @@ export async function updateRoster(
 	if (id === 'import') {
 		const file = form.get('file');
 		if (!(file instanceof File) || !file.size) throw new HttpError(400, 'Choose a CSV file.');
-		store.importEntries(classId, rosterCsv(await file.text()));
+		const names = rosterCsv(await file.text());
+		if (form.get('preview') === '1') return previewFolders(names);
+		store.importEntries(classId, names);
 	} else {
 		const entryId = id ? positiveId(id) : undefined;
 		if (deleteEntry && entryId !== undefined) {
@@ -130,9 +141,26 @@ export async function updateRoster(
 			const accountId = suppliedAccount ? positiveId(String(suppliedAccount)) : null;
 			if (accountId !== null) assertEnrollmentIdle(isPending, classId, accountId);
 			store.removeEntry(classId, entryId, accountId);
-		} else if (!store.saveEntry(classId, rosterName(String(form.get('name') ?? ''), String(form.get('displayName') ?? '')), entryId)) {
-			throw new HttpError(404, 'This name was not found on the class roster.');
+		} else {
+			const display = String(form.get('displayName') ?? '');
+			const name = form.has('givenNames') || form.has('familyNames')
+				? structuredName(String(form.get('givenNames') ?? ''), String(form.get('familyNames') ?? ''), display, String(form.get('folderOverride') ?? ''))
+				: rosterName(String(form.get('name') ?? ''), display);
+			if (form.get('preview') === '1') return previewFolders([name], entryId);
+			if (!store.saveEntry(classId, name, entryId)) throw new HttpError(404, 'This name was not found on the class roster.');
 		}
 	}
 	return redirect(response, teacherPath);
+
+	function previewFolders(names: ReturnType<typeof rosterCsv>, entryId?: number) {
+		const proposed = names.map((person, index) => ({
+			id: entryId ?? -index - 1, name: person.name, givenNames: person.givenNames ?? null,
+			familyNames: person.familyNames ?? null, folderOverride: person.folderOverride ?? null,
+		}));
+		const rows = [...store.entries(classId).filter((item) => item.id !== entryId), ...proposed];
+		const folders = folderNames(rows);
+		return page(response, 200, 'Clone folder preview', `<section class="panel"><h2>Class roster</h2>
+			<ul>${rows.map((row) => `<li>${h(row.name)} · <code>${h(folders.get(row.id) ?? 'Needs a name split or a unique override')}</code></li>`).join('')}</ul>
+			<p>Return to the roster form to save these names.</p></section>`);
+	}
 }

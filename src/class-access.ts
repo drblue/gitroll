@@ -1,5 +1,5 @@
 import type { DatabaseSync } from 'node:sqlite';
-import type { Class, classStore } from './database.ts';
+import type { Class, TeamClass, classStore } from './database.ts';
 import type { Account, GitHub } from './github.ts';
 import { HttpError } from './http.ts';
 import type { invitationStore } from './invitations.ts';
@@ -47,7 +47,7 @@ export function createClassAccess(
 	github: GitHub, classes: ReturnType<typeof classStore>, roster: ReturnType<typeof rosterStore>,
 	invitations: ReturnType<typeof invitationStore>, access: ReturnType<typeof classAccessStore>,
 ) {
-	async function removeTeamAccess(current: Class, account: Account) {
+	async function removeTeamAccess(current: TeamClass, account: Account) {
 		const membership = await github.teamMembership(current.teamId, account);
 		if (membership !== 'active') return membership === 'none';
 		// A failed response can mean the deletion happened. Verify the resulting membership.
@@ -55,7 +55,7 @@ export function createClassAccess(
 		return await github.teamMembership(current.teamId, account) === 'none';
 	}
 
-	async function removeGitHubAccess(current: Class, account: Account): Promise<RevocationOutcome> {
+	async function removeGitHubAccess(current: TeamClass, account: Account): Promise<RevocationOutcome> {
 		const pending = () => github.pendingOrganizationInvitation(account);
 		// An invitation can be accepted between list, team lookup and cancellation.
 		for (let attempt = 0; attempt < 3; attempt++) {
@@ -116,11 +116,11 @@ export function createClassAccess(
 			const previous = access.find(current.id, accountId);
 			const account = roster.linkedEntry(current.id, accountId)?.account ?? previous
 				?? invitations.find(current.id, accountId)
-				?? (await github.listTeamMembers(current.teamId)).find((member) => member.id === accountId);
+				?? (current.teamId === null ? undefined : (await github.listTeamMembers(current.teamId)).find((member) => member.id === accountId));
 			if (classes.find(current.id)?.teamId !== current.teamId) throw new HttpError(409, 'The student team has changed. Reload the page.');
 			if (!account) throw new HttpError(404, 'This account was not found on the class roster or in the student team.');
 			access.save(current.id, account, 'unverified');
-			const outcome = await removeGitHubAccess(current, account).catch(() => 'unverified' as const);
+			const outcome = current.teamId === null ? 'verified' : await removeGitHubAccess({ ...current, teamId: current.teamId }, account).catch(() => 'unverified' as const);
 			access.save(current.id, account, outcome);
 			if (outcome === 'verified') invitations.forget(current.id, accountId);
 		},

@@ -5,9 +5,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { TestContext } from 'node:test';
 import { createApp } from '../src/app.ts';
+import type { HistorySource } from '../src/native-history.ts';
 import type { GitHub } from '../src/github.ts';
 
-export async function setup(t: TestContext, override: Partial<GitHub> | { privateKey: string } = {}) {
+export async function setup(t: TestContext, override: Partial<GitHub> | { privateKey: string } = {}, historySource?: HistorySource) {
 	const folder = await mkdtemp(join(tmpdir(), 'gitroll-test-'));
 	const app = createApp({
 		databasePath: join(folder, 'test.sqlite'),
@@ -22,6 +23,7 @@ export async function setup(t: TestContext, override: Partial<GitHub> | { privat
 			privateKey: 'privateKey' in override ? override.privateKey : '',
 		},
 	}, 'privateKey' in override ? {} : {
+		historySource,
 		github: {
 			signInUrl: (state) => `https://github.example/login?state=${state}`,
 			identify: async (code) => ({
@@ -101,7 +103,7 @@ export async function setup(t: TestContext, override: Partial<GitHub> | { privat
 		return { request, signIn, csrf };
 	}
 
-	return { browser };
+	return { browser, base, folder };
 }
 
 export async function teacherBrowser(app: Awaited<ReturnType<typeof setup>>) {

@@ -3,7 +3,13 @@ import { createPrivateKey, sign } from 'node:crypto';
 export type Account = { id: number; username: string };
 export type Team = { id: number; name: string; slug: string };
 export type Membership = 'active' | 'pending' | 'none';
+export type NativeGitHub = {
+	request(path: string, method?: string, body?: object): Promise<unknown>;
+	installationToken(): Promise<string>;
+};
+
 export type GitHub = {
+	native?: NativeGitHub;
 	signInUrl(state: string, codeChallenge: string): string;
 	identify(code: string, codeVerifier: string): Promise<Account>;
 	lookupAccount(username: string): Promise<Account | undefined>;
@@ -156,6 +162,15 @@ export function createGitHub(config: GitHubConfig, origin: string): GitHub {
 	}
 
 	return {
+		native: {
+			async request(path, method, body) {
+				if (!path.startsWith('/') || path.startsWith('//')) throw new GitHubError('Invalid GitHub API path');
+				return api(path, (await installation()).token, method, body);
+			},
+			async installationToken() {
+				return (await installation()).token;
+			},
+		},
 		signInUrl(state, codeChallenge) {
 			const url = new URL('https://github.com/login/oauth/authorize');
 			url.search = new URLSearchParams({

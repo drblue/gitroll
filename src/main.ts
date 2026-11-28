@@ -47,6 +47,8 @@ function start() {
 	mkdirSync(dirname(databasePath), { recursive: true });
 	const server = createApp({
 		origin: origin.origin, databasePath, teacherIds,
+		historyDir: process.env.GITROLL_HISTORY_DIR || undefined,
+		webhookSecret: process.env.GITROLL_WEBHOOK_SECRET || undefined,
 		github: { organization, appId, installationId, clientId, clientSecret, privateKey },
 	});
 	server.on('error', (error) => {

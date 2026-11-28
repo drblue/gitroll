@@ -1,6 +1,19 @@
 # Native assignment acceptance and pilot plan
 
-Use this plan to verify the [product requirements](native-assignments.md) and [organization provisioning decision](adr/0002-native-assignments.md). These are planned checks. Record observed outcomes when an implementation exists.
+Use this plan to verify the [product requirements](native-assignments.md) and [organization provisioning decision](adr/0002-native-assignments.md). The feature-branch checks below use controlled data. The real GitHub pilot is the final acceptance step.
+
+## Feature-branch results
+
+| Exercised | Observed |
+| --- | --- |
+| Teacher and student HTTP routes | A teamless class accepted a manual entry and a CSV import. An outside account registered once and started an assignment. A signed-in classmate could not open that repository through Git Rolling. Legacy team membership and class revocation remained enforced in mixed classes. |
+| Provisioning with simulated GitHub responses | The private trial blocked publication on failure and cleaned up on retry. Concurrent starts shared the locked starter. Tests covered an unrelated same-name repository, an interrupted create, invitations and inherited repository access. |
+| Grading and the actual CLI | Using a local Git repository and the normal authenticated HTTP endpoints, the review link and deadline clone selected the same object. A teacher push advanced the current revision without flagging the student. An individual extension changed a fresh deadline checkout. Repeating a latest clone preserved local grading edits. |
+| Historical evidence | Git tests exercised forced updates, branch changes and deletions, missing and delayed activity, duplicate deliveries, exact-cutoff pushes and archived objects during a GitHub outage. Unresolved time intervals produced an unverified state. |
+| Migration | An old SQLite schema with existing classes, a Classroom 50 assignment and a linked unsplit roster row survived migration and a second startup. The teacher could confirm the split while retaining the same roster and account IDs. |
+| Interface | Impeccable's independent visual and browser passes prompted changes to revision order, invitation actions, date formatting and the roster toolbar. Rendered desktop and phone layouts were checked at 1440, 390 and 320 pixels. Switching system appearance retained focus and the expanded row. |
+
+Run `npm run check` and `npm test` from the checkout to repeat the automated checks. The [pilot setup](native-assignments-pilot.md) covers credentials, webhook delivery, durable storage, student isolation and the teacher's cloning commands.
 
 ## Service and CLI acceptance checks
 

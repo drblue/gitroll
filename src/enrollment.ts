@@ -1,5 +1,5 @@
 import type { classAccessStore } from './class-access.ts';
-import type { classStore, Class } from './database.ts';
+import type { classStore, Class, TeamClass } from './database.ts';
 import { GitHubError } from './github.ts';
 import type { Account, GitHub } from './github.ts';
 import type { invitationStore } from './invitations.ts';
@@ -21,7 +21,7 @@ export function createEnrollment(
 		return operation;
 	}
 
-	async function invite(current: Class, account: Account) {
+	async function invite(current: TeamClass, account: Account) {
 		// Keep enough context to find an invitation even if GitHub's write response is lost.
 		invitations.remember(current.id, account, null);
 		const invitation = await github.createOrganizationInvitation(current.teamId, account).then((created) => {
@@ -40,6 +40,10 @@ export function createEnrollment(
 	async function attempt(current: Class, account: Account) {
 		const linked = roster.linkedEntry(current.id, account.id);
 		if (!linked || access.find(current.id, account.id)) return;
+		if (current.teamId === null) {
+			roster.setStatus(current.id, linked.id, account, 'active');
+			return;
+		}
 
 		const stillLinked = () => classes.find(current.id)?.teamId === current.teamId
 			&& roster.linkedEntry(current.id, account.id)?.id === linked.id && !access.find(current.id, account.id);
@@ -63,7 +67,7 @@ export function createEnrollment(
 					if (membership === 'pending' || pending) {
 						invitations.remember(current.id, account, pending?.id ?? null);
 					} else {
-						await invite(current, account);
+						await invite({ ...current, teamId: current.teamId }, account);
 					}
 					status = 'pending';
 				}
@@ -88,7 +92,7 @@ export function createEnrollment(
 			return operation;
 		},
 		isPending(classId: number, accountId: number) {
-			return inProgress.has(`${classId}:${accountId}`);
+			return accountQueue.has(accountId) || inProgress.has(`${classId}:${accountId}`);
 		},
 	};
 }

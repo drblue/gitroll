@@ -1,8 +1,12 @@
-# Git Invited
+# Git Rolling
+
+For native assignments on this feature branch, follow the [isolated pilot setup](docs/native-assignments-pilot.md). It covers the GitHub App, private repositories, grading and the teacher CLI.
+
+## Published Classroom 50 workflow
 
 Git Invited helps teachers give students in a GitHub organization access to their Classroom 50 assignments. It runs as one TypeScript service with a SQLite database.
 
-## Configure the GitHub App
+## Configure the legacy GitHub App
 
 1. As a GitHub organization owner, [register a GitHub App](https://docs.github.com/en/apps/creating-github-apps/registering-a-github-app/registering-a-github-app) for sending invitations and managing student team membership.
 2. Grant **Organization permissions → Members → Read and write**. Leave repository permissions, webhooks, and **Request user authorization (OAuth) during installation** off. This app can be private when the organization owns it.

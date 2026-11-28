@@ -102,3 +102,11 @@ if (copyButton && navigator.clipboard?.writeText) {
 		}
 	});
 }
+
+for (const form of document.querySelectorAll('[data-native-assignment]')) {
+	const slug = form.elements.namedItem('slug');
+	const preview = form.querySelector('[data-preview-slug]');
+	slug.addEventListener('input', () => {
+		preview.textContent = slug.value || 'assignment';
+	});
+}

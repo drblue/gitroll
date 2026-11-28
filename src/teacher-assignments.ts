@@ -37,8 +37,8 @@ function assignmentDialog(path: string, csrf: string, assignment?: Assignment) {
 export function teacherAssignments(path: string, csrf: string, assignments: Assignment[]) {
 	return `<section class="panel">
 		<div class="section-heading">
-			<h2>Assignments</h2>
-			<button type="button" commandfor="new-assignment" command="show-modal">New assignment</button>
+			<h2>Classroom 50 assignments</h2>
+			<button type="button" commandfor="new-assignment" command="show-modal">New assignment link</button>
 		</div>
 		${assignments.length ? `<ul class="assignment-list">${assignments.map((assignment) => {
 			const classroom50 = classroom50Assignment(assignment.url);

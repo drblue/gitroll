@@ -6,6 +6,8 @@ import type { createEnrollment } from './enrollment.ts';
 import type { rosterStore } from './roster.ts';
 import { accountLinkControls, linkAccountByUsername, resetAccountLink, updateAccountLink } from './teacher-account-links.ts';
 import { teacherRegistration, teacherRoster, updateRoster } from './teacher-roster.ts';
+import { nativeTeacherAssignments, type NativeAssignments } from './native-assignments.ts';
+import { parseDeadline } from './deadlines.ts';
 import { teacherAssignments } from './teacher-assignments.ts';
 import { csrfInput, escapeHtml as h, HttpError, page, positiveId, readForm, redirect } from './http.ts';
 
@@ -13,13 +15,13 @@ function sectionIcon(path: string) {
 	return `<svg class="nav-icon" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`;
 }
 
-function teamSelect(teams: Team[], selected?: number): string {
+function teamSelect(teams: Team[], selected?: number | null): string {
 	const options = teams.map((team) =>
 		`<option value="${team.id}"${team.id === selected ? ' selected' : ''}>${h(team.name)}</option>`,
 	).join('');
-	const unavailable = selected !== undefined && !teams.some((team) => team.id === selected);
-	return `<label>Classroom 50 student team<select name="teamId" required>
-		<option value="">${unavailable ? 'The previous team is unavailable. Select a new team.' : 'Select a student team'}</option>${options}
+	const unavailable = selected != null && !teams.some((team) => team.id === selected);
+	return `<label>Classroom 50 student team (optional)<select name="teamId">
+		<option value="">${unavailable ? 'The previous team is unavailable. Select a new team.' : 'Native assignments only'}</option>${options}
 	</select></label>`;
 }
 
@@ -27,6 +29,7 @@ function classForm(path: string, csrf: string, teams: Team[], current?: Class): 
 	return `<form class="stack" method="post" action="${h(path)}">
 		${csrfInput(csrf)}
 		<label>Class name<input name="name" required maxlength="120" value="${h(current?.name ?? '')}"></label>
+		${current ? `<p>Class slug: <code>${h(current.slug)}</code></p>` : '<label>Class slug (optional)<input name="classSlug" maxlength="40" placeholder="Derived from class name"></label>'}
 		${teamSelect(teams, current?.teamId)}
 		<button>${current ? 'Save class' : 'Create class'}</button>
 	</form>`;
@@ -50,16 +53,31 @@ function assignmentUrl(form: URLSearchParams): string {
 export async function handleTeacher(
 	request: IncomingMessage, response: ServerResponse, url: URL,
 	accountName: string, csrf: string, store: ReturnType<typeof classStore>, github: GitHub, roster: ReturnType<typeof rosterStore>,
-	enrollment: ReturnType<typeof createEnrollment>, access: ReturnType<typeof createClassAccess>, organization: string,
+	enrollment: ReturnType<typeof createEnrollment>, access: ReturnType<typeof createClassAccess>, organization: string, native: NativeAssignments,
 ) {
 	const path = url.pathname;
+	const nativeMatch = /^\/teacher\/classes\/(\d+)\/native(?:\/(\d+))?$/.exec(path);
+	if (nativeMatch && request.method === 'POST') {
+		const classId = positiveId(nativeMatch[1]);
+		const course = store.find(classId);
+		if (!course) throw new HttpError(404, 'Class not found.');
+		const form = await readForm(request, csrf);
+		const slug = form.get('slug')?.trim() ?? '';
+		if (course.slug.length + slug.length > 59) throw new HttpError(400, `Use an assignment slug of at most ${59 - course.slug.length} characters so every GitHub login fits the repository name.`);
+		await native.save(classId, {
+			title: requiredText(form, 'title', 'Assignment title'), slug,
+			template: form.get('template') || null,
+			deadline: parseDeadline(form.get('deadline') ?? '', form.get('offset') || undefined),
+		}, nativeMatch[2] ? positiveId(nativeMatch[2]) : undefined);
+		return redirect(response, `/teacher/classes/${classId}?tab=assignments`);
+	}
 	const accessMatch = /^\/teacher\/classes\/(\d+)\/access\/(\d+)$/.exec(path);
 	if (request.method === 'POST' && accessMatch) {
 		const current = store.find(positiveId(accessMatch[1]));
 		if (!current) throw new HttpError(404, 'Class not found.');
 		const accountId = positiveId(accessMatch[2]);
 		const form = await readForm(request, csrf);
-		if (positiveId(form.get('teamId')) !== current.teamId) throw new HttpError(409, 'The student team has changed. Reload the page.');
+		if (form.get('teamId') !== String(current.teamId ?? '')) throw new HttpError(409, 'The student team has changed. Reload the page.');
 		const action = form.get('action');
 		if (action === 'revoke') {
 			await enrollment.runForAccount(accountId, () => access.revoke(current, accountId));
@@ -121,7 +139,7 @@ export async function handleTeacher(
 	if (classMatch && !current) throw new HttpError(404, 'Class not found.');
 	if (request.method === 'GET' && path === '/teacher') {
 		const classes = store.list();
-		const teams = await github.listTeams();
+		const teams = await github.listTeams().catch(() => []);
 		const links = classes.length
 			? `<ul class="teacher-class-list">${classes.map((item) => {
 				const slug = teams.find((team) => team.id === item.teamId)?.slug.slice('classroom50-'.length);
@@ -137,9 +155,9 @@ export async function handleTeacher(
 				<section class="panel" aria-label="Your classes">
 					<div class="section-heading"><h2>Class directory</h2><span class="list-total">${classes.length}</span></div>${links}
 				</section>
-				<section class="panel"><h2>New class</h2>${teams.length ? classForm('/teacher/classes', csrf, teams) : '<p>No student teams are available in the GitHub organization.</p>'}</section>
+				<section class="panel"><h2>New class</h2>${classForm('/teacher/classes', csrf, teams)}</section>
 			</div>
-		`, { account: accountName, csrf });
+		`, { account: accountName, csrf, action: '<a class="button secondary" href="/teacher/cli">Clone coursework</a>' });
 	}
 	if (request.method === 'GET' && current && !classMatch?.[2]) {
 		const teacherPath = `/teacher/classes/${current.id}`;
@@ -150,16 +168,27 @@ export async function handleTeacher(
 			accountLinkControls(teacherPath, csrf, github, roster, current, access),
 		]);
 		const assignments = store.assignments(current.id);
+		const nativeAssignments = native.list(current.id);
+		const started = new Map<number, { title: string; path: string }[]>();
+		for (const assignment of nativeAssignments) {
+			for (const acceptance of native.acceptances(assignment.id)) {
+				const row = started.get(acceptance.rosterId) ?? [];
+				row.push({ title: assignment.title, path: teacherPath + '/native/' + assignment.id });
+				started.set(acceptance.rosterId, row);
+			}
+		}
 		const tabs = [
 			{ id: 'roster', icon: 'M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2 M10 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M17 4a4 4 0 0 1 0 7 M20 21v-2a4 4 0 0 0-3-4', label: 'Roster', content: `<div class="class-content">
-				${teacherRoster(teacherPath, csrf, roster, current.id, accountLinks)}
+				${teacherRoster(teacherPath, csrf, roster, current.id, accountLinks, started)}
 				${accountLinks.section}
 			</div>` },
-			{ id: 'assignments', icon: 'M6 3h9l4 4v14H6z M14 3v5h5 M9 12h7 M9 16h5', label: 'Assignments', count: assignments.length, content: teacherAssignments(teacherPath + '/assignments', csrf, assignments) },
+			{ id: 'assignments', icon: 'M6 3h9l4 4v14H6z M14 3v5h5 M9 12h7 M9 16h5', label: 'Assignments', count: assignments.length + nativeAssignments.length,
+				content: nativeTeacherAssignments(teacherPath + '/native', csrf, current.slug, organization, nativeAssignments)
+					+ (current.teamId !== null ? teacherAssignments(teacherPath + '/assignments', csrf, assignments) : '') },
 			{ id: 'registration', icon: 'M10 13a4 4 0 0 0 6 0l4-4a4 4 0 0 0-6-6l-2 2 M14 11a4 4 0 0 0-6 0l-4 4a4 4 0 0 0 6 6l2-2', label: 'Registration', content: `<div class="class-grid">
 				${teacherRegistration(teacherPath, csrf, current.id, roster.registration(current.id))}
 				<details class="panel settings-disclosure"><summary>Class settings</summary>
-					<div class="detail-body">${teams ? classForm(teacherPath, csrf, teams, current) : '<p>GitHub could not load the student teams. Reload the page to try again.</p>'}</div>
+					<div class="detail-body">${teams || current.teamId === null ? classForm(teacherPath, csrf, teams ?? [], current) : '<p>GitHub could not load the student teams. Reload the page to try again.</p>'}</div>
 				</details>
 			</div>` },
 		];
@@ -181,14 +210,18 @@ export async function handleTeacher(
 		const form = await readForm(request, csrf);
 		if (!classMatch?.[2]) {
 			const name = requiredText(form, 'name', 'Class name');
-			const teamId = positiveId(form.get('teamId'));
-			if (!(await github.listTeams()).some((team) => team.id === teamId)) {
+			const teamId = form.get('teamId') ? positiveId(form.get('teamId')) : null;
+			if (teamId !== null && !(await github.listTeams()).some((team) => team.id === teamId)) {
 				throw new HttpError(400, 'Select an existing student team in the GitHub organization.');
 			}
-			const id = store.save(name, teamId, current?.id);
+			if (current && teamId !== current.teamId && store.assignments(current.id).length) {
+				throw new HttpError(409, 'This class has Classroom 50 assignments linked to its student team.');
+			}
+			const id = store.save(name, teamId, current?.id, form.get('classSlug') ?? undefined);
 			return redirect(response, `/teacher/classes/${id}${current ? '?tab=registration' : ''}`);
 		}
 		if (current) {
+			if (current.teamId === null) throw new HttpError(400, 'Select a classroom student team before adding a legacy assignment.');
 			const id = classMatch[3] ? positiveId(classMatch[3]) : undefined;
 			const removing = id !== undefined && classMatch[4];
 			if (removing && form.get('confirm') !== 'remove') throw new HttpError(400, 'Confirm that you want to remove the assignment link.');

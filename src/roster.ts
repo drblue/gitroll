@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import type { Account } from './github.ts';
+import { folderNames } from './folder-names.ts';
 import { HttpError } from './http.ts';
 
 export type RegistrationAction = 'open' | 'close' | 'rotate';
@@ -9,12 +10,15 @@ export type Registration = { token: string; open: boolean };
 const newRegistrationToken = () => randomBytes(32).toString('base64url');
 
 export type EnrollmentStatus = 'claimed' | 'pending' | 'active' | 'failed';
-export type RosterName = { name: string; displayName?: string };
+export type RosterName = { name: string; displayName?: string; givenNames?: string; familyNames?: string; folderOverride?: string };
 export type RosterEntry = {
 	id: number;
 	nameRevision: number;
 	name: string;
 	displayName: string;
+	givenNames: string | null;
+	familyNames: string | null;
+	folderOverride: string | null;
 	account: Account | null;
 	status: EnrollmentStatus | null;
 };
@@ -64,7 +68,13 @@ export function rosterStore(db: DatabaseSync) {
 			db.exec('ALTER TABLE roster_entries ADD COLUMN name_revision INTEGER NOT NULL DEFAULT 1');
 		}
 	});
-	const columns = 'id, name, name_revision AS nameRevision, display_name AS displayName, account_id AS accountId, username, status';
+	writeTransaction(db, () => {
+		const existing = new Set(db.prepare('PRAGMA table_info(roster_entries)').all().map((column) => column.name));
+		for (const column of ['given_names', 'family_names', 'folder_override']) {
+			if (!existing.has(column)) db.exec(`ALTER TABLE roster_entries ADD COLUMN ${column} TEXT`);
+		}
+	});
+	const columns = 'id, name, name_revision AS nameRevision, display_name AS displayName, given_names AS givenNames, family_names AS familyNames, folder_override AS folderOverride, account_id AS accountId, username, status';
 	const displayTaken = db.prepare('SELECT 1 FROM roster_entries WHERE class_id = ? AND display_name = ? AND id <> ?');
 
 	function nextDisplayName(classId: number, { name, displayName }: RosterName, id = 0) {
@@ -81,14 +91,19 @@ export function rosterStore(db: DatabaseSync) {
 	}
 
 	function saveEntry(classId: number, person: RosterName, id?: number) {
+		if (person.folderOverride) {
+			const current = db.prepare(`SELECT ${columns} FROM roster_entries WHERE class_id = ? AND id <> ?`).all(classId, id ?? -1) as RosterRow[];
+			const candidate = { id: id ?? -1, givenNames: person.givenNames ?? null, familyNames: person.familyNames ?? null, folderOverride: person.folderOverride };
+			if (!folderNames([...current, candidate]).get(candidate.id)) throw new HttpError(409, 'Choose a unique folder name within this class.');
+		}
 		const displayName = nextDisplayName(classId, person, id);
 		if (id === undefined) {
-			db.prepare('INSERT INTO roster_entries (class_id, name, display_name) VALUES (?, ?, ?)')
-				.run(classId, person.name, displayName);
+			db.prepare('INSERT INTO roster_entries (class_id, name, display_name, given_names, family_names, folder_override) VALUES (?, ?, ?, ?, ?, ?)')
+				.run(classId, person.name, displayName, person.givenNames ?? null, person.familyNames ?? null, person.folderOverride ?? null);
 			return true;
 		}
-		return db.prepare('UPDATE roster_entries SET name = ?, display_name = ?, name_revision = name_revision + 1 WHERE class_id = ? AND id = ?')
-			.run(person.name, displayName, classId, id).changes > 0;
+		return db.prepare('UPDATE roster_entries SET name = ?, display_name = ?, given_names = ?, family_names = ?, folder_override = ?, name_revision = name_revision + 1 WHERE class_id = ? AND id = ?')
+			.run(person.name, displayName, person.givenNames ?? null, person.familyNames ?? null, person.folderOverride ?? null, classId, id).changes > 0;
 	}
 
 	function registration(classId: number): Registration {
@@ -129,7 +144,7 @@ export function rosterStore(db: DatabaseSync) {
 				.get(classId, entryId) as RosterRow | undefined;
 			return row && entry(row);
 		},
-		claim(classId: number, token: string, entryId: number, nameRevision: number, account: Account, expectedTeamId: number) {
+		claim(classId: number, token: string, entryId: number, nameRevision: number, account: Account, expectedTeamId: number | null) {
 			writeTransaction(db, () => {
 				const current = registration(classId);
 				const target = db.prepare('SELECT team_id AS teamId FROM classes WHERE id = ?').get(classId);
@@ -145,7 +160,7 @@ export function rosterStore(db: DatabaseSync) {
 				db.prepare('UPDATE class_registration SET team_locked = 1 WHERE class_id = ?').run(classId);
 			});
 		},
-		linkAccount(classId: number, teamId: number, entryId: number, account: Account, options: {
+		linkAccount(classId: number, teamId: number | null, entryId: number, account: Account, options: {
 			sourceEntryId?: number;
 			nameRevision?: number;
 			status?: 'active' | 'claimed';
@@ -160,7 +175,7 @@ export function rosterStore(db: DatabaseSync) {
 					UPDATE roster_entries SET account_id = ?, username = ?, status = ?
 					WHERE class_id = ? AND id = ? AND account_id IS NULL
 						AND name_revision = COALESCE(?, name_revision)
-						AND EXISTS (SELECT 1 FROM classes WHERE id = ? AND team_id = ?)
+						AND EXISTS (SELECT 1 FROM classes WHERE id = ? AND team_id IS ?)
 						AND NOT EXISTS (SELECT 1 FROM roster_entries WHERE class_id = ? AND account_id = ?)
 				`).run(account.id, account.username, status, classId, entryId, nameRevision ?? null, classId, teamId, classId, account.id);
 				if (!updated.changes) throw new HttpError(409, 'The roster has changed. Reload the page.');
