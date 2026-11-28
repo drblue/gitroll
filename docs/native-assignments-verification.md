@@ -46,7 +46,7 @@ Use these checks on the implemented teacher and student pages. The [design syste
 | Push to a side branch after the deadline while the default-branch tip stays fixed | The late push shows its branch, actor and time. The comparison displays one hash under **Current and at deadline**. Both current and deadline actions work. |
 | Advance the default branch after the deadline | Both revisions are distinguishable, even if their short prefixes match. Only the current revision has a highlighted background and **Changed since deadline** text. Open both actions and verify their Git IDs. |
 | Inspect a pending deadline, a missing repo, an empty repo, unverified history and an assignment without a deadline | Each case shows its applicable state or current version. None shows a changed-revision highlight. |
-| Switch the device appearance from light to dark and back with a review row open | The page, native controls and comparison highlight follow immediately. The expanded row and keyboard focus are preserved. The comparison remains understandable from its text in both themes. |
+| Switch the device appearance from light to dark and back with a student work dialog open | The page, native controls and comparison highlight follow immediately. The dialog stays open and keyboard focus is preserved. The comparison remains understandable from its text in both themes. |
 | Use the teacher and student flows on desktop and phone | Names lead each roster row. The class sections, student actions and revision details remain accessible as navigation moves from the side rail to the compact layout. Verify keyboard operation and check the student sign-in explanation in both themes. |
 
 ## Real GitHub pilot

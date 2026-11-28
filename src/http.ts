@@ -31,6 +31,7 @@ export function page(
 	<title>${escapeHtml(title === 'Git Rolling' ? title : title + ' – Git Rolling')}</title>
 	<link rel="icon" type="image/png" href="/logo.png">
 	<link rel="stylesheet" href="/style.css">
+	${workspace ? '<script type="module" src="/teacher-dialogs.js"></script>' : ''}
 </head>
 <body class="${workspace ? 'workspace' : 'student'}">
 	<a class="skip-link" href="#main">Skip to content</a>

@@ -56,10 +56,19 @@ export async function accountLinkControls(
 		content = `<p>Add a name to the roster before linking an account.</p>
 			<ul class="account-list">${unlinked.map((member) => `<li><strong>${h(member.username)}</strong>${accessForm(member, 'revoke', 'Revoke access')}</li>`).join('')}</ul>`;
 	} else {
-		content = `<div class="row-list">${unlinked.map((member) => `<details>
-			<summary><span class="row-name">${h(member.username)}</span><span class="disclosure-label">Manage</span></summary>
-			<div class="detail-body">${linkForm(member, 'Link account')}${accessForm(member, 'revoke', 'Revoke access')}</div>
-		</details>`).join('')}</div>`;
+		content = `<ul class="account-list">${unlinked.map((member) => {
+			const id = `manage-account-${member.id}`;
+			const title = `Manage ${h(member.username)}`;
+			return `<li><strong>${h(member.username)}</strong>
+				<button class="secondary" type="button" aria-label="${title}" commandfor="${id}" command="show-modal">Manage</button>
+				<dialog class="panel assignment-dialog" id="${id}" aria-labelledby="${id}-title">
+					<h2 id="${id}-title">${title}</h2>
+					${linkForm(member, 'Link account')}
+					${accessForm(member, 'revoke', 'Revoke access')}
+					<button class="secondary" type="button" commandfor="${id}" command="close">Close</button>
+				</dialog>
+			</li>`;
+		}).join('')}</ul>`;
 	}
 
 	const revocations = revoked.map((account) => {

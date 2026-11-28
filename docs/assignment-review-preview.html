@@ -6,29 +6,7 @@
 	<meta name="viewport" content="width=device-width,initial-scale=1">
 	<title>Assignment review preview – Git Rolling</title>
 	<link rel="stylesheet" href="../src/style.css">
-	<style>
-		.review-context { color:var(--muted); margin-block: .5rem 1.5rem; }
-		.review-row { border-top:1px solid var(--line); }
-		.review-row > summary { display:grid; grid-template-columns:minmax(9rem,1.4fr) minmax(9rem,1fr) minmax(10rem,1.2fr) .6rem; padding:.85rem .4rem; gap:.75rem; }
-		.review-row small { display:block; font-weight:450; color:var(--muted); overflow-wrap:anywhere; }
-		.review-row dl { display:grid; grid-template-columns:minmax(8rem,1fr) 2fr; gap:.5rem 1rem; margin:0; padding:1rem; background:var(--canvas); }
-		.review-row dt { color:var(--muted); }
-		.review-row dd { margin:0; overflow-wrap:anywhere; }
-		.changed-revision {
-			display:inline-block;
-			padding:.15rem .5rem;
-			border-radius:.3rem;
-			background:var(--warning-bg);
-			color:var(--warning);
-		}
-		@media(max-width:43rem) {
-			.review-row > summary { grid-template-columns:minmax(0,1fr) auto; gap:.35rem; }
-			.review-row > summary > span { grid-column:1; }
-			.review-row > summary::after { grid-row:1; grid-column:2; }
-			.review-row dl { grid-template-columns:1fr; gap:.15rem; }
-			.review-row dd + dt { margin-top:.6rem; }
-		}
-	</style>
+	<script defer src="../src/teacher-dialogs.js"></script>
 </head>
 <body class="workspace">
 	<a class="skip-link" href="#main">Skip to content</a>
@@ -38,41 +16,160 @@
 		<p class="review-context">React development · Deadline 27 Nov 2026 at 23:59 CET · Example class</p>
 		<section class="panel">
 			<div class="section-heading"><h2>Student work</h2><span class="list-total">4 students</span></div>
-			<details class="review-row" open>
-				<summary><span>Frida Öberg<small>@frida-dev</small></span><span>7 commits<small>2 branches</small></span><span class="status" data-tone="warning">Student pushed after deadline</span></summary>
-				<dl>
-					<dt>Latest commit on main</dt><dd>27 Nov, 22:48 CET</dd>
-					<dt>Latest push</dt><dd>28 Nov, 00:14 CET · @frida-dev · feature/search</dd>
-					<dt>Current and at deadline</dt><dd><code>48c2b7a</code> on main · 7 commits</dd>
-				</dl>
-			</details>
-			<details class="review-row" open>
-				<summary><span>Kim Andersson<small>@kimdev</small></span><span>6 commits<small>1 branch</small></span><span class="status" data-tone="warning">Student pushed after deadline</span></summary>
-				<dl>
-					<dt>Latest commit on main</dt><dd>28 Nov, 08:11 CET</dd>
-					<dt>Latest push</dt><dd>28 Nov, 08:14 CET · @kimdev · main</dd>
-					<dt>At deadline</dt><dd><code>5c029be</code> on main · 5 commits</dd>
-					<dt>Current version</dt><dd><span class="changed-revision"><code>9af073c</code> on main · Changed since deadline</span></dd>
-				</dl>
-			</details>
-			<details class="review-row">
-				<summary><span>Martin Wallin<small>@martin-w</small></span><span>4 commits<small>1 branch</small></span><span class="status" data-tone="success">Extension granted</span></summary>
-				<dl>
-					<dt>Individual deadline</dt><dd>30 Nov, 23:59 CET</dd>
-					<dt>Latest commit on main</dt><dd>28 Nov, 09:04 CET</dd>
-					<dt>Latest push</dt><dd>28 Nov, 09:05 CET · @course-teacher · main</dd>
-					<dt>At deadline</dt><dd>Pending until 30 Nov, 23:59 CET</dd>
-					<dt>Current version</dt><dd><code>7a2b19e</code> on main</dd>
-				</dl>
-			</details>
-			<details class="review-row">
-				<summary><span>Sofia Karlsson<small>@sofia-k</small></span><span>0 commits<small>1 branch</small></span><span class="status">Started after deadline</span></summary>
-				<dl>
-					<dt>Started</dt><dd>28 Nov, 08:12 CET</dd>
-					<dt>At deadline</dt><dd>No repository at the cutoff</dd>
-					<dt>Current version</dt><dd>Starter code only</dd>
-				</dl>
-			</details>
+			<ul class="review-list">
+				<li class="review-row">
+					<div class="review-identity"><strong>Frida Öberg</strong><small>@frida-dev</small></div>
+					<div class="review-state">
+						<span class="status" data-tone="warning">Student pushed after deadline</span>
+						<div class="review-metrics">7 commits<small>2 branches</small></div>
+					</div>
+					<div class="row-actions">
+						<button class="secondary" type="button" commandfor="work-frida" command="show-modal" aria-label="View work for Frida Öberg">View work</button>
+						<button class="coursework-edit" type="button" commandfor="deadline-frida" command="show-modal" aria-label="Set deadline for Frida Öberg">Set deadline</button>
+					</div>
+					<dialog class="panel assignment-dialog work-dialog" id="work-frida" aria-labelledby="work-frida-title">
+						<h2 id="work-frida-title">Student work for Frida Öberg</h2>
+						<dl>
+							<dt>Current and at deadline</dt><dd><code>48c2b7a</code> on main · 7 commits</dd>
+							<dt>Latest commit on main</dt><dd>27 Nov, 22:48 CET</dd>
+							<dt>Latest push</dt><dd>28 Nov, 00:14 CET · @frida-dev · feature/search</dd>
+							<dt>Assignment deadline</dt><dd>27 Nov, 23:59 CET</dd>
+						</dl>
+						<button class="secondary" type="button" commandfor="work-frida" command="close">Close</button>
+					</dialog>
+					<dialog class="panel assignment-dialog" id="deadline-frida" aria-labelledby="deadline-frida-title">
+						<h2 id="deadline-frida-title">Individual deadline for Frida Öberg</h2>
+						<form class="stack" method="dialog">
+							<label>Deadline in Stockholm<input type="datetime-local" name="deadline" value="" required></label>
+							<label data-deadline-offset hidden>UTC offset for a repeated autumn hour<select name="offset" disabled>
+								<option value="">Select if the hour repeats</option>
+								<option value="+02:00">Summer time (UTC+02:00)</option>
+								<option value="+01:00">Standard time (UTC+01:00)</option>
+							</select></label>
+							<p class="muted">Deadline changes are disabled in this preview.</p>
+							<div class="row-actions">
+								<button type="button" disabled>Save individual deadline</button>
+								<button class="secondary" type="button" commandfor="deadline-frida" command="close">Cancel</button>
+							</div>
+						</form>
+					</dialog>
+				</li>
+				<li class="review-row">
+					<div class="review-identity"><strong>Kim Andersson</strong><small>@kimdev</small></div>
+					<div class="review-state">
+						<span class="status" data-tone="warning">Student pushed after deadline</span>
+						<div class="review-metrics">6 commits<small>1 branch</small></div>
+					</div>
+					<div class="row-actions">
+						<button class="secondary" type="button" commandfor="work-kim" command="show-modal" aria-label="View work for Kim Andersson">View work</button>
+						<button class="coursework-edit" type="button" commandfor="deadline-kim" command="show-modal" aria-label="Set deadline for Kim Andersson">Set deadline</button>
+					</div>
+					<dialog class="panel assignment-dialog work-dialog" id="work-kim" aria-labelledby="work-kim-title">
+						<h2 id="work-kim-title">Student work for Kim Andersson</h2>
+						<dl>
+							<dt>At deadline</dt><dd><code>5c029be</code> on main · 5 commits</dd>
+							<dt>Current version</dt><dd><span class="changed-revision"><code>9af073c</code> on main · Changed since deadline</span></dd>
+							<dt>Latest commit on main</dt><dd>28 Nov, 08:11 CET · Dated after deadline</dd>
+							<dt>Latest push</dt><dd>28 Nov, 08:14 CET · @kimdev · main</dd>
+							<dt>Assignment deadline</dt><dd>27 Nov, 23:59 CET</dd>
+						</dl>
+						<button class="secondary" type="button" commandfor="work-kim" command="close">Close</button>
+					</dialog>
+					<dialog class="panel assignment-dialog" id="deadline-kim" aria-labelledby="deadline-kim-title">
+						<h2 id="deadline-kim-title">Individual deadline for Kim Andersson</h2>
+						<form class="stack" method="dialog">
+							<label>Deadline in Stockholm<input type="datetime-local" name="deadline" value="" required></label>
+							<label data-deadline-offset hidden>UTC offset for a repeated autumn hour<select name="offset" disabled>
+								<option value="">Select if the hour repeats</option>
+								<option value="+02:00">Summer time (UTC+02:00)</option>
+								<option value="+01:00">Standard time (UTC+01:00)</option>
+							</select></label>
+							<p class="muted">Deadline changes are disabled in this preview.</p>
+							<div class="row-actions">
+								<button type="button" disabled>Save individual deadline</button>
+								<button class="secondary" type="button" commandfor="deadline-kim" command="close">Cancel</button>
+							</div>
+						</form>
+					</dialog>
+				</li>
+				<li class="review-row">
+					<div class="review-identity"><strong>Martin Wallin</strong><small>@martin-w</small></div>
+					<div class="review-state">
+						<span class="status" data-tone="success">Extension granted</span>
+						<div class="review-metrics">4 commits<small>1 branch</small></div>
+						<small>Individual deadline · 30 Nov, 23:59 CET</small>
+					</div>
+					<div class="row-actions">
+						<button class="secondary" type="button" commandfor="work-martin" command="show-modal" aria-label="View work for Martin Wallin">View work</button>
+						<button class="coursework-edit" type="button" commandfor="deadline-martin" command="show-modal" aria-label="Edit deadline for Martin Wallin">Edit deadline</button>
+					</div>
+					<dialog class="panel assignment-dialog work-dialog" id="work-martin" aria-labelledby="work-martin-title">
+						<h2 id="work-martin-title">Student work for Martin Wallin</h2>
+						<dl>
+							<dt>At deadline</dt><dd>Pending until 30 Nov, 23:59 CET</dd>
+							<dt>Current version</dt><dd><code>7a2b19e</code> on main</dd>
+							<dt>Latest commit on main</dt><dd>28 Nov, 09:04 CET</dd>
+							<dt>Latest push</dt><dd>28 Nov, 09:05 CET · @course-teacher · main</dd>
+							<dt>Individual deadline</dt><dd>30 Nov, 23:59 CET</dd>
+						</dl>
+						<button class="secondary" type="button" commandfor="work-martin" command="close">Close</button>
+					</dialog>
+					<dialog class="panel assignment-dialog" id="deadline-martin" aria-labelledby="deadline-martin-title">
+						<h2 id="deadline-martin-title">Individual deadline for Martin Wallin</h2>
+						<form class="stack" method="dialog">
+							<label>Deadline in Stockholm<input type="datetime-local" name="deadline" value="2026-11-30T23:59" required></label>
+							<label data-deadline-offset hidden>UTC offset for a repeated autumn hour<select name="offset" disabled>
+								<option value="">Select if the hour repeats</option>
+								<option value="+02:00">Summer time (UTC+02:00)</option>
+								<option value="+01:00">Standard time (UTC+01:00)</option>
+							</select></label>
+							<p class="muted">Deadline changes are disabled in this preview.</p>
+							<div class="row-actions">
+								<button type="button" disabled>Save individual deadline</button>
+								<button class="secondary" type="button" commandfor="deadline-martin" command="close">Cancel</button>
+							</div>
+							<button class="secondary" type="button" disabled>Use assignment deadline</button>
+						</form>
+					</dialog>
+				</li>
+				<li class="review-row">
+					<div class="review-identity"><strong>Sofia Karlsson</strong><small>@sofia-k</small></div>
+					<div class="review-state">
+						<span class="status" data-tone="warning">Started after deadline</span>
+						<div class="review-metrics">0 commits<small>1 branch</small></div>
+					</div>
+					<div class="row-actions">
+						<button class="secondary" type="button" commandfor="work-sofia" command="show-modal" aria-label="View work for Sofia Karlsson">View work</button>
+						<button class="coursework-edit" type="button" commandfor="deadline-sofia" command="show-modal" aria-label="Set deadline for Sofia Karlsson">Set deadline</button>
+					</div>
+					<dialog class="panel assignment-dialog work-dialog" id="work-sofia" aria-labelledby="work-sofia-title">
+						<h2 id="work-sofia-title">Student work for Sofia Karlsson</h2>
+						<dl>
+							<dt>At deadline</dt><dd>No repository at the cutoff</dd>
+							<dt>Current version</dt><dd>Starter code only</dd>
+							<dt>Started</dt><dd>28 Nov, 08:12 CET · After deadline</dd>
+							<dt>Assignment deadline</dt><dd>27 Nov, 23:59 CET</dd>
+						</dl>
+						<button class="secondary" type="button" commandfor="work-sofia" command="close">Close</button>
+					</dialog>
+					<dialog class="panel assignment-dialog" id="deadline-sofia" aria-labelledby="deadline-sofia-title">
+						<h2 id="deadline-sofia-title">Individual deadline for Sofia Karlsson</h2>
+						<form class="stack" method="dialog">
+							<label>Deadline in Stockholm<input type="datetime-local" name="deadline" value="" required></label>
+							<label data-deadline-offset hidden>UTC offset for a repeated autumn hour<select name="offset" disabled>
+								<option value="">Select if the hour repeats</option>
+								<option value="+02:00">Summer time (UTC+02:00)</option>
+								<option value="+01:00">Standard time (UTC+01:00)</option>
+							</select></label>
+							<p class="muted">Deadline changes are disabled in this preview.</p>
+							<div class="row-actions">
+								<button type="button" disabled>Save individual deadline</button>
+								<button class="secondary" type="button" commandfor="deadline-sofia" command="close">Cancel</button>
+							</div>
+						</form>
+					</dialog>
+				</li>
+			</ul>
 		</section>
 	</main>
 </body>

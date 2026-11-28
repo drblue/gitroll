@@ -3,7 +3,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { GitHubError, type Account, type NativeGitHub } from './github.ts';
 import { csrfInput, escapeHtml as h, HttpError } from './http.ts';
 import { nativeRepositoryClient, RepositoryCreateRejected } from './native-github.ts';
-import { deadlineInput, formatDeadline } from './deadlines.ts';
+import { deadlineFields, formatDeadline } from './deadlines.ts';
 
 export type NativeAssignment = {
 	id: number;
@@ -307,41 +307,53 @@ export function createNativeAssignments(db: DatabaseSync, github: NativeGitHub |
 export type NativeAssignments = ReturnType<typeof createNativeAssignments>;
 
 function assignmentForm(path: string, csrf: string, classSlug: string, organization: string, item?: NativeAssignment) {
+	const id = item ? 'edit-native-' + item.id : 'new-native';
 	const locked = item?.lockedAt ? ' readonly' : '';
-	const localTime = deadlineInput(item?.deadline ?? null);
-	// Reuse the saved offset for ambiguous autumn times when editing a title.
-	const offset = item?.deadline
-		? new Intl.DateTimeFormat('en', { timeZone: 'Europe/Stockholm', timeZoneName: 'longOffset' }).formatToParts(new Date(item.deadline))
-			.find((part) => part.type === 'timeZoneName')?.value.replace('GMT', '')
-		: '';
-	return `<form class="stack detail-body" method="post" action="${h(item ? path + '/' + item.id : path)}" data-native-assignment>
-		${csrfInput(csrf)}
-		<label>Assignment title<input name="title" required maxlength="120" value="${h(item?.title ?? '')}"></label>
-		<label>Assignment slug<input name="slug" required maxlength="${Math.min(55, 59 - classSlug.length)}" pattern="[a-z0-9]+(-[a-z0-9]+)*" autocapitalize="none" value="${h(item?.slug ?? '')}"${locked}></label>
-		<p class="muted">Repository name <code>${h(organization)}/${h(classSlug)}-<span data-preview-slug>${h(item?.slug || 'assignment')}</span>-github-login</code></p>
-		<label>Template repository (optional)<input name="template" placeholder="owner/template" value="${h(item?.template ?? '')}"${locked}></label>
-		<p class="muted">Leave the template blank for an empty repository.</p>
-		<label>Deadline in Stockholm (optional)<input type="datetime-local" name="deadline" value="${h(localTime)}"></label>
-		${item?.deadline ? `<p class="muted">Saved deadline <time datetime="${h(item.deadline)}">${h(formatDeadline(item.deadline))}</time></p>` : ''}
-		<details class="form-disclosure"><summary>Daylight saving time</summary>
-			<label>Offset for a repeated hour<select name="offset"><option value="">Automatic</option>
-				<option value="+02:00"${offset === '+02:00' ? ' selected' : ''}>Summer time (+02:00)</option>
-				<option value="+01:00"${offset === '+01:00' ? ' selected' : ''}>Standard time (+01:00)</option></select></label>
-		</details>
-		<button>${item ? 'Save assignment' : 'Publish assignment'}</button>
-	</form>`;
+	return `<dialog class="panel assignment-dialog" id="${id}" aria-labelledby="${id}-title">
+		<h2 id="${id}-title">${item ? 'Edit ' + h(item.title) : 'New assignment'}</h2>
+		<form class="stack" method="post" action="${h(item ? path + '/' + item.id : path)}" data-native-assignment>
+			${csrfInput(csrf)}
+			<label>Assignment title<input name="title" required maxlength="120" value="${h(item?.title ?? '')}"></label>
+			<label>Assignment slug<input name="slug" aria-describedby="${id}-repo" required maxlength="${Math.min(55, 59 - classSlug.length)}" pattern="[a-z0-9]+(-[a-z0-9]+)*" autocapitalize="none" value="${h(item?.slug ?? '')}"${locked}></label>
+			<p class="muted" id="${id}-repo">Repository name <code>${h(organization)}/${h(classSlug)}-<span data-preview-slug>${h(item?.slug || 'assignment')}</span>-github-login</code></p>
+			<label>Template repository (optional)<input name="template" aria-describedby="${id}-starter" placeholder="owner/template" value="${h(item?.template ?? '')}"${locked}></label>
+			<p class="muted" id="${id}-starter">Leave the template blank for an empty repository.</p>
+			${deadlineFields(item?.deadline ?? null)}
+			${item?.deadline ? `<p class="muted">Saved deadline <time datetime="${h(item.deadline)}">${h(formatDeadline(item.deadline))}</time></p>` : ''}
+			<div class="row-actions">
+				<button>${item ? 'Save assignment' : 'Publish assignment'}</button>
+				<button class="secondary" type="button" commandfor="${id}" command="close">Cancel</button>
+			</div>
+		</form>
+	</dialog>`;
 }
 
 export function nativeTeacherAssignments(path: string, csrf: string, classSlug: string, organization: string, assignments: NativeAssignment[]) {
-	return `<section class="panel">
-		<h2>Native assignments</h2>
-		<details class="form-disclosure"><summary>Create assignment</summary>${assignmentForm(path, csrf, classSlug, organization)}</details>
-		${assignments.length ? `<ul class="link-list">${assignments.map((item) => `<li>
-			<a href="${h(path)}/${item.id}">${h(item.title)}</a>
-			${item.lockedAt ? `<p class="muted">Locked <time datetime="${h(item.lockedAt)}">${h(formatDeadline(item.lockedAt))}</time>
-				· ${item.sourceSha ? 'Starter revision <code>' + h(item.sourceSha) + '</code>' : 'Empty repository'}</p>` : ''}
-			<details class="form-disclosure"><summary>Edit assignment</summary>${assignmentForm(path, csrf, classSlug, organization, item)}</details>
-		</li>`).join('')}</ul>` : '<p class="muted">No native assignments yet.</p>'}
+	const rows = assignments.map((item) => {
+		const title = h(item.title);
+		return `<li class="coursework-row">
+			<div class="coursework-info">
+				<h3>${title}</h3>
+				<dl class="coursework-facts">
+					<div><dt>Starter</dt><dd>${item.template ? h(item.template) : 'Empty repository'}</dd></div>
+					<div><dt>Deadline</dt><dd>${item.deadline ? `<time datetime="${h(item.deadline)}">${h(formatDeadline(item.deadline))}</time>` : 'None'}</dd></div>
+					${item.lockedAt ? `<div><dt>Starter locked</dt><dd><time datetime="${h(item.lockedAt)}">${h(formatDeadline(item.lockedAt))}</time>${item.sourceSha ? ' · <code>' + h(item.sourceSha) + '</code>' : ''}</dd></div>` : ''}
+				</dl>
+			</div>
+			<div class="row-actions">
+				<a class="button secondary" href="${h(path)}/${item.id}" aria-label="Review student work for ${title}">Review student work</a>
+				<button class="coursework-edit" aria-label="Edit ${title}" type="button" commandfor="edit-native-${item.id}" command="show-modal">Edit</button>
+			</div>
+			${assignmentForm(path, csrf, classSlug, organization, item)}
+		</li>`;
+	});
+	return `<section aria-labelledby="coursework-title" class="coursework-section">
+		<div class="section-heading">
+			<h2 id="coursework-title">Assignments</h2>
+			<button type="button" commandfor="new-native" command="show-modal">New assignment</button>
+		</div>
+		${rows.length ? `<ul class="coursework-list">${rows.join('')}</ul>` : '<p class="panel muted">No assignments yet.</p>'}
+		${assignmentForm(path, csrf, classSlug, organization)}
 	</section>`;
 }
 

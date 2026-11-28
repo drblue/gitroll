@@ -47,6 +47,7 @@ export function createApp(config: AppConfig, options: { github?: GitHub; history
 	const invitationUrl = `https://github.com/orgs/${encodeURIComponent(config.github.organization)}/invitation`;
 	const css = readFileSync(new URL('./style.css', import.meta.url));
 	const classTabsScript = readFileSync(new URL('./class-tabs.js', import.meta.url));
+	const teacherDialogsScript = readFileSync(new URL('./teacher-dialogs.js', import.meta.url));
 	const logo = readFileSync(new URL('./logo.png', import.meta.url));
 
 	async function handle(request: IncomingMessage, response: ServerResponse) {
@@ -65,6 +66,11 @@ export function createApp(config: AppConfig, options: { github?: GitHub; history
 		if (request.method === 'GET' && path === '/class-tabs.js') {
 			response.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8' });
 			response.end(classTabsScript);
+			return;
+		}
+		if (request.method === 'GET' && path === '/teacher-dialogs.js') {
+			response.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8' });
+			response.end(teacherDialogsScript);
 			return;
 		}
 		if (request.method === 'GET' && path === '/logo.png') {

@@ -203,7 +203,6 @@ export async function handleTeacher(
 		`, {
 			account: accountName, csrf,
 			back: '<a class="back-link" href="/teacher">All classes</a>',
-			action: `<a class="button secondary student-view" href="/classes/${current.id}">Open the student page</a>`,
 		});
 	}
 	if (request.method === 'POST' && (path === '/teacher/classes' || current)) {

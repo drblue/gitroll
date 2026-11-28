@@ -3,7 +3,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { DatabaseSync } from 'node:sqlite';
 import { isCommitId } from './native-archive.ts';
 import { githubHistorySource, historyStore, type CurrentEvidence, type DeadlineEvidence, type HistorySource } from './native-history.ts';
-import { formatDeadline, deadlineInput, parseDeadline } from './deadlines.ts';
+import { formatDeadline, deadlineFields, parseDeadline } from './deadlines.ts';
 import { csrfInput, escapeHtml as h, HttpError, page, positiveId, readForm, redirect } from './http.ts';
 import type { NativeAssignments, NativeAssignment, NativeAcceptance } from './native-assignments.ts';
 import type { NativeGitHub } from './github.ts';
@@ -90,14 +90,19 @@ export function createNativeReview({ db, native, github, organization, archiveDi
 		} catch { return { reason: deadlineLabels.unknown }; }
 	}
 
-	function extensionForm(id: number, base: string, value: string | null, csrf: string) {
-		return `<details class="form-disclosure"><summary>Individual deadline</summary>
-			<form class="stack detail-body" method="post" action="${base}/extensions/${id}">${csrfInput(csrf)}
-				<label>Deadline in Stockholm<input type="datetime-local" name="deadline" value="${deadlineInput(value)}"></label>
-				<label>Offset for a repeated autumn hour<select name="offset"><option value="">Automatic</option>
-					<option value="+02:00">Summer time (UTC+02:00)</option><option value="+01:00">Standard time (UTC+01:00)</option></select></label>
-				<button>Save individual deadline</button>${value ? '<button class="secondary" name="clear" value="1">Use assignment deadline</button>' : ''}
-			</form></details>`;
+	function extensionDialog(entry: Pick<RosterEntry, 'id' | 'displayName'>, base: string, value: string | null, csrf: string) {
+		const id = 'deadline-' + entry.id;
+		return `<dialog class="panel assignment-dialog" id="${id}" aria-labelledby="${id}-title">
+			<h2 id="${id}-title">Individual deadline for ${h(entry.displayName)}</h2>
+			<form class="stack" method="post" action="${base}/extensions/${entry.id}">${csrfInput(csrf)}
+				${deadlineFields(value, true)}
+				<div class="row-actions">
+					<button>Save individual deadline</button>
+					<button type="button" class="secondary" commandfor="${id}" command="close">Cancel</button>
+				</div>
+				${value ? '<button class="secondary" name="clear" value="1" formnovalidate>Use assignment deadline</button>' : ''}
+			</form>
+		</dialog>`;
 	}
 
 	async function reviewRow(entry: Pick<RosterEntry,'id'|'displayName'|'account'>, a: NativeAcceptance | undefined, assn: NativeAssignment, base: string, csrf: string) {
@@ -155,12 +160,30 @@ export function createNativeReview({ db, native, github, organization, archiveDi
 		}
 		const owner = a ? '@' + a.username : entry.account ? '@' + entry.account.username : 'Unlinked';
 		const mismatch = a && a.accountId !== entry.account?.id;
-		return `<details class="review-row"><summary><span>${h(entry.displayName)}<small>${h(owner)}</small></span>
-			<span>${metrics}</span><span class="status" data-tone="${tone}">${summary}</span></summary>
+		const name = h(entry.displayName);
+		const workId = 'work-' + entry.id;
+		const work = (content || a) ? `<dialog class="panel assignment-dialog work-dialog" id="${workId}" aria-labelledby="${workId}-title">
+			<h2 id="${workId}-title">Student work for ${name}</h2>
 			<dl>${content}
-			<dt>${individual ? 'Individual deadline' : 'Assignment deadline'}</dt><dd>${cutoff ? h(formatDeadline(cutoff)) : 'No deadline'}</dd>
-			${a ? `<dt>Started</dt><dd>${h(formatDeadline(a.startedAt))}${studentLate ? ' · After deadline' : ''}</dd>` : ''}
-			${mismatch ? '<dt>Account link</dt><dd>The original repository owner differs from the current roster link. Reconcile repository access in GitHub.</dd>' : ''}</dl>${extensionForm(entry.id,base,individual,csrf)}</details>`;
+				${cutoff ? `<dt>${individual ? 'Individual deadline' : 'Assignment deadline'}</dt><dd>${h(formatDeadline(cutoff))}</dd>` : ''}
+				${a ? `<dt>Started</dt><dd>${h(formatDeadline(a.startedAt))}${studentLate ? ' · After deadline' : ''}</dd>` : ''}
+				${mismatch ? '<dt>Account link</dt><dd>The original repository owner differs from the current roster link. Reconcile repository access in GitHub.</dd>' : ''}
+			</dl>
+			<button class="secondary" type="button" commandfor="${workId}" command="close">Close</button>
+		</dialog>` : '';
+		const deadlineAction = individual ? 'Edit deadline' : 'Set deadline';
+		return `<li class="review-row">
+			<div class="review-identity"><strong>${name}</strong><small>${h(owner)}</small></div>
+			<div class="review-state"><span class="status" data-tone="${tone}">${summary}</span>
+				${metrics ? `<div class="review-metrics">${metrics}</div>` : ''}
+				${individual ? `<small>Individual deadline · ${h(formatDeadline(individual))}</small>` : ''}
+			</div>
+			<div class="row-actions">
+				${work ? `<button class="secondary" type="button" commandfor="${workId}" command="show-modal" aria-label="View work for ${name}">View work</button>` : ''}
+				<button class="coursework-edit" type="button" commandfor="deadline-${entry.id}" command="show-modal" aria-label="${deadlineAction} for ${name}">${deadlineAction}</button>
+			</div>
+			${work}${extensionDialog(entry,base,individual,csrf)}
+		</li>`;
 	}
 
 	async function snapshot(assignment: NativeAssignment, repoId: number, url: URL, res: ServerResponse, workspace: Workspace, base: string) {
@@ -216,7 +239,7 @@ export function createNativeReview({ db, native, github, organization, archiveDi
 		const rows: string[] = [];
 		for (let i = 0; i < students.length; i += 4) rows.push(...await Promise.all(students.slice(i,i+4).map(e => reviewRow(e,started.find(s => s.rosterId === e.id),a,base,workspace.csrf))));
 		const body = `<p class="review-context">${a.deadline ? 'Deadline ' + h(formatDeadline(a.deadline)) : 'No assignment deadline'}</p>
-			<section class="panel"><div class="section-heading"><h2>Student work</h2><span class="list-total">${students.length} students</span></div>${rows.join('') || '<p>No students on the class roster.</p>'}</section>`;
+			<section class="panel"><div class="section-heading"><h2>Student work</h2><span class="list-total">${students.length} ${students.length === 1 ? 'student' : 'students'}</span></div>${rows.length ? `<ul class="review-list">${rows.join('')}</ul>` : '<p>No students on the class roster.</p>'}</section>`;
 		page(res,200,a.title,body,{ ...workspace, back: `<a class="back-link" href="/teacher/classes/${classId}?tab=assignments">Class assignments</a>` });
 		return true;
 	}
