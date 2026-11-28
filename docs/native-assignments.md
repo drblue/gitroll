@@ -37,6 +37,8 @@ Starting after the deadline and pushing afterwards are allowed. Show the differe
 
 The [assignment review preview](assignment-review-preview.html) illustrates the review states with a fictional class.
 
+Compare the full commit IDs of the current and verified deadline revisions. If they match, show one abbreviated hash labelled “Current and at deadline”. If they differ, show both hashes and highlight only the current revision with a contrasting background and the text “Changed since deadline”. Keep both repository actions accessible. A late push to another branch can leave the default-branch revision unchanged. Pending, absent and unverified deadline revisions have no comparison highlight. The review follows the device's light or dark appearance, including when the preference changes while the page is open.
+
 The teacher can grant an individual extension, including after the original deadline. Show which cutoff applies, recompute late activity and select the revision at that cutoff. If the new deadline is still in the future, show it as pending. A push is late when GitHub records it **after** the cutoff. A local commit made before the cutoff and pushed afterwards remains a late push. Show the commit's own timestamp separately so a teacher can also see when a commit is dated after the deadline. Display times in `Europe/Stockholm` with the applicable offset at ambiguous clock changes.
 
 Distinguish a verified revision, starter code only, an empty repository, no repository at the cutoff and insufficient evidence. An unavailable or uncertain history must be visible to the teacher. Where a starter-only revision exists, it can still be opened. With no deadline only the current version is available.
