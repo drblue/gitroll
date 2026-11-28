@@ -26,7 +26,7 @@ function assignmentDialog(path: string, csrf: string, assignment?: Assignment) {
 			<summary>Remove assignment link</summary>
 			<form class="stack detail-body" method="post" action="${h(action)}/delete">
 				${csrfInput(csrf)}
-				<p>This removes the link from Git Invited. The assignment and student repositories stay in Classroom 50 and GitHub.</p>
+				<p>This removes the link from Git Rolling. The assignment and student repositories stay in Classroom 50 and GitHub.</p>
 				<label class="confirm-checkbox"><input type="checkbox" name="confirm" value="remove" required> I want to remove this link.</label>
 				<button class="secondary danger">Remove link</button>
 			</form>

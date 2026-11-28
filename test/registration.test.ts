@@ -177,7 +177,7 @@ test('an organization member resumes their claimed registration and opens every 
 	assert.match(assignments, /Web project/);
 	assert.match(assignments, /Second assignment/);
 	assert.doesNotMatch(assignments, /Select your name/);
-	assert.match(await (await teacher.request(teacherPath)).text(), /student-21<\/span><\/span>\s*<span class="status" data-tone="success">Class member/);
+	assert.match(await (await teacher.request(teacherPath)).text(), /student-21<\/span>\s*<span class="status" data-tone="success">Class member/);
 });
 
 test('a student cannot confirm a roster name changed since their selection page was shown', async (t) => {

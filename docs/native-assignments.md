@@ -35,6 +35,8 @@ Starting after the deadline and pushing afterwards are allowed. Show the differe
 | Push activity | Show the latest push's time, branch and actor. Show post-deadline pushes across all branches, even if a later push comes from someone else. Attribute pushes using the GitHub actor. A teacher or bot push must never mark the student as the pusher. |
 | At deadline | Open the preserved default-branch revision at the student's effective cutoff. Both the link and the deadline clone must resolve to the same revision, including after a later force-push. |
 
+The [assignment review preview](assignment-review-preview.html) illustrates the review states with a fictional class.
+
 The teacher can grant an individual extension, including after the original deadline. Show which cutoff applies, recompute late activity and select the revision at that cutoff. If the new deadline is still in the future, show it as pending. A push is late when GitHub records it **after** the cutoff. A local commit made before the cutoff and pushed afterwards remains a late push. Show the commit's own timestamp separately so a teacher can also see when a commit is dated after the deadline. Display times in `Europe/Stockholm` with the applicable offset at ambiguous clock changes.
 
 Distinguish a verified revision, starter code only, an empty repository, no repository at the cutoff and insufficient evidence. An unavailable or uncertain history must be visible to the teacher. Where a starter-only revision exists, it can still be opened. With no deadline only the current version is available.

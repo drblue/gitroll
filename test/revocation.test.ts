@@ -144,8 +144,8 @@ for (const mode of ['exclusive', 'other linked class', 'other attached team', 'e
 			assert.deepEqual(removals, []);
 			assert(pending);
 			assert.match(summary, /Remove the class’s student team from the pending invitation on GitHub/);
-			assert.doesNotMatch(summary, /Git Invited verified/);
-			// If the student accepts the preserved invitation, Git Invited still denies access.
+			assert.doesNotMatch(summary, /Git Rolling verified/);
+			// If the student accepts the preserved invitation, Git Rolling still denies access.
 			pending = false;
 			active = true;
 			const blocked = await student.request(current.studentPath);
@@ -156,14 +156,14 @@ for (const mode of ['exclusive', 'other linked class', 'other attached team', 'e
 		} else if (mode === 'cannot confirm cancellation') {
 			assert.deepEqual(cancellations, [80]);
 			assert(pending);
-			assert.match(summary, /Git Invited could not verify that access was removed on GitHub/);
-			assert.doesNotMatch(summary, /Git Invited verified/);
+			assert.match(summary, /Git Rolling could not verify that access was removed on GitHub/);
+			assert.doesNotMatch(summary, /Git Rolling verified/);
 		} else {
 			assert.equal(pending, mode === 'external unrelated');
 			assert.deepEqual(cancellations, mode === 'exclusive' || mode === 'accepted during cancellation' ? [80] : []);
 			assert.deepEqual(removals, mode === 'accepted before revocation' || mode === 'accepted during cancellation' ? [20] : []);
 			assert(!active);
-			assert.match(summary, /Git Invited verified/);
+			assert.match(summary, /Git Rolling verified/);
 		}
 	});
 }
@@ -191,13 +191,13 @@ test('a teacher can revoke an unlinked student and can retry a GitHub removal th
 	assert(active);
 	assert.equal((await student.request(current.studentPath)).status, 403);
 	const unverified = await (await teacher.request(current.teacherPath)).text();
-	assert.match(unverified, /Git Invited could not verify that access was removed on GitHub/);
-	assert.doesNotMatch(unverified, /Git Invited verified/);
+	assert.match(unverified, /Git Rolling could not verify that access was removed on GitHub/);
+	assert.doesNotMatch(unverified, /Git Rolling verified/);
 
 	canRemove = true;
 	assert.equal((await current.access('revoke')).status, 303);
 	assert(!active);
-	assert.match(await (await teacher.request(current.teacherPath)).text(), /Git Invited verified/);
+	assert.match(await (await teacher.request(current.teacherPath)).text(), /Git Rolling verified/);
 });
 
 test('revocation leaves the account outside the team when enrollment was already writing to GitHub', async (t) => {
@@ -280,11 +280,11 @@ test('a teacher can find and revoke pending class access after unlinking or dele
 	assert.match(await teacherPage(current), /Remove the class’s student team from the pending invitation on GitHub/);
 	assert.equal((await student.request(current.link)).status, 403);
 	assert.equal((await other.access('revoke')).status, 303);
-	assert.match(await teacherPage(other), /Git Invited verified/);
+	assert.match(await teacherPage(other), /Git Rolling verified/);
 	assert.deepEqual(cancelled, []);
 
 	assert.equal((await current.access('revoke')).status, 303);
 	assert.deepEqual(cancelled, [80]);
 	assert(!pending);
-	assert.match(await teacherPage(current), /Git Invited verified/);
+	assert.match(await teacherPage(current), /Git Rolling verified/);
 });

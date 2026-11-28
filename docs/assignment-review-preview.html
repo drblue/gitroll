@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width,initial-scale=1">
+	<title>Assignment review preview – Git Rolling</title>
+	<link rel="stylesheet" href="../src/style.css">
+	<style>
+		.review-context { color:var(--muted); margin-block: .5rem 1.5rem; }
+		.review-row { border-top:1px solid var(--line); }
+		.review-row > summary { display:grid; grid-template-columns:minmax(9rem,1.4fr) minmax(9rem,1fr) minmax(10rem,1.2fr) .6rem; padding:.85rem .4rem; gap:.75rem; }
+		.review-row small { display:block; font-weight:450; color:var(--muted); overflow-wrap:anywhere; }
+		.review-row dl { display:grid; grid-template-columns:minmax(8rem,1fr) 2fr; gap:.5rem 1rem; margin:0; padding:1rem; background:var(--canvas); }
+		.review-row dt { color:var(--muted); }
+		.review-row dd { margin:0; overflow-wrap:anywhere; }
+		@media(max-width:43rem) {
+			.review-row > summary { grid-template-columns:minmax(0,1fr) auto; gap:.35rem; }
+			.review-row > summary > span { grid-column:1; }
+			.review-row > summary::after { grid-row:1; grid-column:2; }
+			.review-row dl { grid-template-columns:1fr; gap:.15rem; }
+			.review-row dd + dt { margin-top:.6rem; }
+		}
+	</style>
+</head>
+<body class="workspace">
+	<a class="skip-link" href="#main">Skip to content</a>
+	<header class="site-header"><div class="shell"><span class="brand"><img src="../src/logo.png" width="28" height="28" alt="">Git Rolling</span><span>Design preview</span></div></header>
+	<main id="main" class="shell" tabindex="-1">
+		<div class="page-heading"><h1>Movie discovery with React</h1></div>
+		<p class="review-context">React development · Deadline 27 Nov 2026 at 23:59 CET · Example class</p>
+		<section class="panel">
+			<div class="section-heading"><h2>Student work</h2><span class="list-total">3 students</span></div>
+			<details class="review-row" open>
+				<summary><span>Frida Öberg<small>@frida-dev</small></span><span>7 commits<small>2 branches</small></span><span class="status" data-tone="warning">Student pushed after deadline</span></summary>
+				<dl>
+					<dt>Latest commit on main</dt><dd>27 Nov, 22:48 CET</dd>
+					<dt>Latest push</dt><dd>28 Nov, 00:14 CET · @frida-dev · feature/search</dd>
+					<dt>At deadline</dt><dd><code>48c2b7a</code> on main · 7 commits</dd>
+					<dt>Current version</dt><dd><code>48c2b7a</code> on main</dd>
+				</dl>
+			</details>
+			<details class="review-row">
+				<summary><span>Martin Wallin<small>@martin-w</small></span><span>4 commits<small>1 branch</small></span><span class="status" data-tone="success">Extension granted</span></summary>
+				<dl>
+					<dt>Individual deadline</dt><dd>30 Nov, 23:59 CET</dd>
+					<dt>Latest commit on main</dt><dd>28 Nov, 09:04 CET</dd>
+					<dt>Latest push</dt><dd>28 Nov, 09:05 CET · @course-teacher · main</dd>
+					<dt>At deadline</dt><dd>Pending until 30 Nov, 23:59 CET</dd>
+					<dt>Current version</dt><dd><code>7a2b19e</code> on main</dd>
+				</dl>
+			</details>
+			<details class="review-row">
+				<summary><span>Sofia Karlsson<small>@sofia-k</small></span><span>0 commits<small>1 branch</small></span><span class="status">Started after deadline</span></summary>
+				<dl>
+					<dt>Started</dt><dd>28 Nov, 08:12 CET</dd>
+					<dt>At deadline</dt><dd>No repository at the cutoff</dd>
+					<dt>Current version</dt><dd>Starter code only</dd>
+				</dl>
+			</details>
+		</section>
+	</main>
+</body>
+</html>

@@ -8,15 +8,15 @@ export function studentSignIn(response: ServerResponse, className: string, next:
 	return page(response, 401, className, `
 		<section class="panel student-panel">
 			<h2>Sign in to your class</h2>
-			<p>Use your GitHub account to register or open your assignments.</p>
-			<a class="button" href="${h(signInLink(next))}">Sign in with GitHub <span aria-hidden="true">→</span></a>
-			<p class="student-note muted">Git Invited reads your public GitHub profile to verify your username and account ID. It cannot read or change your private repository contents.</p>
+			<p>Use the GitHub account you want to use for coursework.</p>
+			<a class="button" href="${h(signInLink(next))}">Sign in with GitHub</a>
+			<p class="student-note muted">Signing in shares your public GitHub username and account ID. It gives Git Rolling no access to your personal private repositories.</p>
 		</section>`);
 }
 
 export function studentAssignments(response: ServerResponse, className: string, assignments: Assignment[]) {
 	const list = assignments.length
-		? `<ul class="link-list">${assignments.map(({ url, title }) => `<li><a href="${h(url)}" target="_blank" rel="noopener noreferrer">${h(title)}<span class="link-arrow" aria-hidden="true">↗</span></a></li>`).join('')}</ul>`
+		? `<ul class="link-list">${assignments.map(({ url, title }) => `<li><a href="${h(url)}" target="_blank" rel="noopener noreferrer">${h(title)}</a></li>`).join('')}</ul>`
 		: '<p>There are no assignments yet.</p>';
 	return page(response, 200, className, `<section class="panel student-panel">
 		<div class="section-heading"><h2>Assignments in Classroom 50</h2><span class="status" data-tone="success">Class member</span></div>
@@ -45,10 +45,10 @@ export function studentRegistrationStatus(response: ServerResponse, current: Cla
 		<h2>${pending ? 'Accept your GitHub invitation' : 'Check your registration'}</h2>
 		<p class="muted">You selected <strong>${h(entry.displayName)}</strong> with <strong>@${h(entry.account?.username ?? '')}</strong>.</p>
 		${pending ? `<p>Accept the invitation with the same GitHub account. Then return here to check your class membership.</p>
-		<a class="button" href="${h(invitationUrl)}">Open invitation on GitHub <span aria-hidden="true">↗</span></a>`
+		<a class="button" href="${h(invitationUrl)}">Open invitation on GitHub</a>`
 			: entry.status === 'claimed'
 				? '<p>Your GitHub account is linked. Select Check again to complete your enrollment.</p>'
-				: '<p>Git Invited could not verify your membership in this class’s student team. Try again or contact your teacher.</p>'}
+				: '<p>Git Rolling could not verify your membership in this class’s student team. Try again or contact your teacher.</p>'}
 		<form class="row-actions" method="post" action="/classes/${current.id}/check">
 			${csrfInput(csrf)}
 			<button${pending ? ' class="secondary"' : ''}>Check again</button>

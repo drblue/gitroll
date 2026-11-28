@@ -16,7 +16,7 @@ export function escapeHtml(value: string | number): string {
 
 export function page(
 	response: ServerResponse, status: number, title: string, content: string,
-	layout: 'student' | 'workspace' = 'student',
+	workspace?: { account: string; csrf: string; back?: string; action?: string },
 ) {
 	response.writeHead(status, { 'Content-Type': 'text/html; charset=utf-8' });
 	response.end(`<!doctype html>
@@ -26,17 +26,18 @@ export function page(
 	<meta name="viewport" content="width=device-width, initial-scale=1">
 	<meta name="page-type" content="software">
 	<meta name="site-kind" content="software">
-	<meta name="description" content="Class registration and Classroom 50 access.">
-	<title>${escapeHtml(title === 'Git Invited' ? title : title + ' – Git Invited')}</title>
+	<meta name="description" content="Class registration and coursework on GitHub.">
+	<title>${escapeHtml(title === 'Git Rolling' ? title : title + ' – Git Rolling')}</title>
 	<link rel="icon" type="image/png" href="/logo.png">
 	<link rel="stylesheet" href="/style.css">
 </head>
-<body class="${layout}">
+<body class="${workspace ? 'workspace' : 'student'}">
 	<a class="skip-link" href="#main">Skip to content</a>
-	<header class="site-header"><div class="shell"><a class="brand" href="/"><img class="brand-mark" src="/logo.png" alt="" width="28" height="28">Git Invited</a>
-		${layout === 'workspace' ? '<a class="header-link" href="/teacher">Teacher dashboard</a>' : ''}
+	<header class="site-header"><div class="shell"><a class="brand" href="${workspace ? '/teacher' : '/'}"><img class="brand-mark" src="/logo.png" alt="" width="28" height="28">Git Rolling</a>
+		${workspace ? `<div class="session-tools"><span class="account-name">@${escapeHtml(workspace.account)}</span>
+			<form method="post" action="/auth/logout">${csrfInput(workspace.csrf)}<button class="sign-out">Sign out</button></form></div>` : ''}
 	</div></header>
-	<main id="main" class="shell" tabindex="-1"><div class="page-heading" data-enter><h1>${escapeHtml(title)}</h1></div>${content}</main>
+	<main id="main" class="shell" tabindex="-1">${workspace?.back ?? ''}<div class="page-heading"><h1>${escapeHtml(title)}</h1>${workspace?.action ?? ''}</div>${content}</main>
 </body>
 </html>`);
 }

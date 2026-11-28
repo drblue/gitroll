@@ -62,7 +62,7 @@ test('a teacher can link an active student team member to an available roster na
 	assert.equal((await teacher.request(linkPath, { csrf, teamId: '20', entryId: id })).status, 303);
 	assert.equal((await teacher.request(path + '/account-links/11', { csrf, teamId: '20', entryId: id })).status, 409);
 	const after = await (await teacher.request(path)).text();
-	assert.match(rosterRow(after, 'Agneta').row, /current-login<\/span><\/span>\s*<span class="status" data-tone="success">Class member/);
+	assert.match(rosterRow(after, 'Agneta').row, /current-login<\/span>\s*<span class="status" data-tone="success">Class member/);
 	assert.doesNotMatch(after, /action="[^"]*\/account-links\/10"/);
 });
 
@@ -92,13 +92,13 @@ test('moving, resetting and deleting roster links preserves GitHub team access',
 
 	assert.equal((await teacher.request(path + '/account-links/11', { csrf, teamId: '20', entryId: bea.id })).status, 303);
 	assert.equal((await teacher.request(linkPath, { csrf, teamId: '20', sourceEntryId: agneta.id, entryId: bea.id })).status, 409);
-	assert.match(rosterRow(await page(), 'Agneta').row, /student-10<\/span><\/span>\s*<span class="status" data-tone="success">Class member/);
+	assert.match(rosterRow(await page(), 'Agneta').row, /student-10<\/span>\s*<span class="status" data-tone="success">Class member/);
 	assert.equal((await teacher.request(bea.path + '/unlink', { csrf, accountId: '11' })).status, 303);
 
 	assert.match(rosterRow(await page(), 'Agneta').row, /Move account/);
 	assert.equal((await teacher.request(linkPath, { csrf, sourceEntryId: agneta.id, teamId: '20', entryId: bea.id })).status, 303);
 	const corrected = await page();
-	assert.match(rosterRow(corrected, 'Bea').row, /student-10<\/span><\/span>\s*<span class="status" data-tone="success">Class member/);
+	assert.match(rosterRow(corrected, 'Bea').row, /student-10<\/span>\s*<span class="status" data-tone="success">Class member/);
 	assert.match(rosterRow(corrected, 'Agneta').row, /Not registered/);
 	assert.equal((await teacher.request(agneta.path + '/unlink', { csrf, accountId: '10' })).status, 409);
 	assert.equal((await teacher.request(bea.path + '/unlink', { csrf, accountId: '10' })).status, 303);

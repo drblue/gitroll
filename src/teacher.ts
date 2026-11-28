@@ -9,6 +9,10 @@ import { teacherRegistration, teacherRoster, updateRoster } from './teacher-rost
 import { teacherAssignments } from './teacher-assignments.ts';
 import { csrfInput, escapeHtml as h, HttpError, page, positiveId, readForm, redirect } from './http.ts';
 
+function sectionIcon(path: string) {
+	return `<svg class="nav-icon" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="${path}"/></svg>`;
+}
+
 function teamSelect(teams: Team[], selected?: number): string {
 	const options = teams.map((team) =>
 		`<option value="${team.id}"${team.id === selected ? ' selected' : ''}>${h(team.name)}</option>`,
@@ -123,20 +127,19 @@ export async function handleTeacher(
 				const slug = teams.find((team) => team.id === item.teamId)?.slug.slice('classroom50-'.length);
 				const external = slug && `https://classroom50.org/${encodeURIComponent(organization)}/${encodeURIComponent(slug)}`;
 				return `<li>
-					<a class="class-link" href="/teacher/classes/${item.id}">${h(item.name)} <span class="link-arrow" aria-hidden="true">→</span></a>
+					<a class="class-link" href="/teacher/classes/${item.id}">${h(item.name)}</a>
 					${external ? `<a class="button secondary" href="${h(external)}" target="_blank" rel="noopener noreferrer">Open in Classroom 50</a>` : ''}
 				</li>`;
 			}).join('')}</ul>`
 			: '<p class="muted">You have no classes yet.</p>';
 		return page(response, 200, 'Classes', `
-			<div class="page-toolbar"><p class="muted">Signed in as <strong>${h(accountName)}</strong></p>
-				<form method="post" action="/auth/logout">${csrfInput(csrf)}<button class="secondary">Sign out</button></form>
-			</div>
 			<div class="overview-grid">
-				<section class="panel" aria-label="Your classes">${links}</section>
+				<section class="panel" aria-label="Your classes">
+					<div class="section-heading"><h2>Class directory</h2><span class="list-total">${classes.length}</span></div>${links}
+				</section>
 				<section class="panel"><h2>New class</h2>${teams.length ? classForm('/teacher/classes', csrf, teams) : '<p>No student teams are available in the GitHub organization.</p>'}</section>
 			</div>
-		`, 'workspace');
+		`, { account: accountName, csrf });
 	}
 	if (request.method === 'GET' && current && !classMatch?.[2]) {
 		const teacherPath = `/teacher/classes/${current.id}`;
@@ -146,13 +149,14 @@ export async function handleTeacher(
 			github.listTeams().catch(() => undefined),
 			accountLinkControls(teacherPath, csrf, github, roster, current, access),
 		]);
+		const assignments = store.assignments(current.id);
 		const tabs = [
-			{ id: 'roster', label: 'Roster', content: `<div class="class-content">
+			{ id: 'roster', icon: 'M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2 M10 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M17 4a4 4 0 0 1 0 7 M20 21v-2a4 4 0 0 0-3-4', label: 'Roster', content: `<div class="class-content">
 				${teacherRoster(teacherPath, csrf, roster, current.id, accountLinks)}
 				${accountLinks.section}
 			</div>` },
-			{ id: 'assignments', label: 'Assignments', content: teacherAssignments(teacherPath + '/assignments', csrf, store.assignments(current.id)) },
-			{ id: 'registration', label: 'Registration', content: `<div class="class-grid">
+			{ id: 'assignments', icon: 'M6 3h9l4 4v14H6z M14 3v5h5 M9 12h7 M9 16h5', label: 'Assignments', count: assignments.length, content: teacherAssignments(teacherPath + '/assignments', csrf, assignments) },
+			{ id: 'registration', icon: 'M10 13a4 4 0 0 0 6 0l4-4a4 4 0 0 0-6-6l-2 2 M14 11a4 4 0 0 0-6 0l-4 4a4 4 0 0 0 6 6l2-2', label: 'Registration', content: `<div class="class-grid">
 				${teacherRegistration(teacherPath, csrf, current.id, roster.registration(current.id))}
 				<details class="panel settings-disclosure"><summary>Class settings</summary>
 					<div class="detail-body">${teams ? classForm(teacherPath, csrf, teams, current) : '<p>GitHub could not load the student teams. Reload the page to try again.</p>'}</div>
@@ -160,16 +164,18 @@ export async function handleTeacher(
 			</div>` },
 		];
 		return page(response, 200, current.name, `
-			<div class="page-toolbar">
-				<a class="back-link" href="/teacher"><span aria-hidden="true">←</span> All classes</a>
-				<a class="button secondary" href="/classes/${current.id}">Open the student page <span aria-hidden="true">→</span></a>
+			<div class="class-workspace">
+				<nav class="section-nav" data-class-tabs aria-label="Class sections">
+					${tabs.map(({ id, label, icon, count }) => `<a id="${id}-tab" data-tab="${id}" href="${teacherPath}?tab=${id}"${tab === id ? ' aria-current="page"' : ''}>${label}${sectionIcon(icon)}${count !== undefined ? `<span class="nav-count">${count}</span>` : ''}</a>`).join('')}
+				</nav>
+				<div class="class-panes">${tabs.map(({ id, content }) => `<div id="${id}-panel"${tab === id ? '' : ' hidden'}>${content}</div>`).join('')}</div>
 			</div>
-			<nav class="section-nav" data-class-tabs aria-label="Class sections">
-				${tabs.map(({ id, label }) => `<a id="${id}-tab" data-tab="${id}" href="${teacherPath}?tab=${id}"${tab === id ? ' aria-current="page"' : ''}>${label}</a>`).join('')}
-			</nav>
-			${tabs.map(({ id, content }) => `<div id="${id}-panel"${tab === id ? '' : ' hidden'}>${content}</div>`).join('')}
 			<script type="module" src="/class-tabs.js"></script>
-		`, 'workspace');
+		`, {
+			account: accountName, csrf,
+			back: '<a class="back-link" href="/teacher">All classes</a>',
+			action: `<a class="button secondary student-view" href="/classes/${current.id}">Open the student page</a>`,
+		});
 	}
 	if (request.method === 'POST' && (path === '/teacher/classes' || current)) {
 		const form = await readForm(request, csrf);

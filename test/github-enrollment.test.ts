@@ -128,7 +128,7 @@ async function runEnrollment(t: TestContext, startsOutside: boolean, revokeBefor
 	assert.equal((await browser.request(link, { csrf: await browser.csrf(link), entryId })).status, 303);
 	async function revoke() {
 		assert.equal((await teacher.request(path + '/access/21', { csrf, teamId: '20', action: 'revoke' })).status, 303);
-		assert.match(await (await teacher.request(path)).text(), /Git Invited verified/);
+		assert.match(await (await teacher.request(path)).text(), /Git Rolling verified/);
 		assert.equal((await browser.request(classPath)).status, 403);
 	}
 	if (startsOutside) {

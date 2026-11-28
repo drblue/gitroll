@@ -1,0 +1,662 @@
+{
+	"schemaVersion": 2,
+	"generatedAt": "2026-11-28T13:18:56Z",
+	"title": "Design System: Git Rolling",
+	"extensions": {
+		"colorMeta": {
+			"canvas": {
+				"role": "neutral",
+				"displayName": "Canvas",
+				"tonalRamp": [
+					"oklch(15% 0.002 88.6)",
+					"oklch(26% 0.004 88.6)",
+					"oklch(38% 0.005 88.6)",
+					"oklch(49% 0.007 88.6)",
+					"oklch(61% 0.006 88.6)",
+					"oklch(72% 0.004 88.6)",
+					"oklch(84% 0.002 88.6)",
+					"oklch(95% 0.001 88.6)"
+				]
+			},
+			"surface": {
+				"role": "neutral",
+				"displayName": "Panel surface",
+				"tonalRamp": [
+					"oklch(15% 0.002 95.1)",
+					"oklch(26% 0.003 95.1)",
+					"oklch(38% 0.004 95.1)",
+					"oklch(49% 0.005 95.1)",
+					"oklch(61% 0.004 95.1)",
+					"oklch(72% 0.003 95.1)",
+					"oklch(84% 0.002 95.1)",
+					"oklch(95% 0.001 95.1)"
+				]
+			},
+			"surface-tint": {
+				"role": "neutral",
+				"displayName": "Selected surface",
+				"tonalRamp": [
+					"oklch(15% 0.007 65.1)",
+					"oklch(26% 0.011 65.1)",
+					"oklch(38% 0.015 65.1)",
+					"oklch(49% 0.019 65.1)",
+					"oklch(61% 0.015 65.1)",
+					"oklch(72% 0.011 65.1)",
+					"oklch(84% 0.007 65.1)",
+					"oklch(95% 0.003 65.1)"
+				]
+			},
+			"ink": {
+				"role": "neutral",
+				"displayName": "Primary ink",
+				"tonalRamp": [
+					"oklch(15% 0.004 80.6)",
+					"oklch(26% 0.006 80.6)",
+					"oklch(38% 0.008 80.6)",
+					"oklch(49% 0.010 80.6)",
+					"oklch(61% 0.008 80.6)",
+					"oklch(72% 0.006 80.6)",
+					"oklch(84% 0.004 80.6)",
+					"oklch(95% 0.002 80.6)"
+				]
+			},
+			"muted": {
+				"role": "neutral",
+				"displayName": "Muted ink",
+				"tonalRamp": [
+					"oklch(15% 0.005 78.2)",
+					"oklch(26% 0.009 78.2)",
+					"oklch(38% 0.012 78.2)",
+					"oklch(49% 0.016 78.2)",
+					"oklch(61% 0.013 78.2)",
+					"oklch(72% 0.009 78.2)",
+					"oklch(84% 0.006 78.2)",
+					"oklch(95% 0.002 78.2)"
+				]
+			},
+			"line": {
+				"role": "neutral",
+				"displayName": "Divider",
+				"tonalRamp": [
+					"oklch(15% 0.006 79.3)",
+					"oklch(26% 0.009 79.3)",
+					"oklch(38% 0.013 79.3)",
+					"oklch(49% 0.016 79.3)",
+					"oklch(61% 0.013 79.3)",
+					"oklch(72% 0.010 79.3)",
+					"oklch(84% 0.006 79.3)",
+					"oklch(95% 0.003 79.3)"
+				]
+			},
+			"control-line": {
+				"role": "neutral",
+				"displayName": "Control outline",
+				"tonalRamp": [
+					"oklch(15% 0.008 76.5)",
+					"oklch(26% 0.013 76.5)",
+					"oklch(38% 0.018 76.5)",
+					"oklch(49% 0.023 76.5)",
+					"oklch(61% 0.018 76.5)",
+					"oklch(72% 0.013 76.5)",
+					"oklch(84% 0.008 76.5)",
+					"oklch(95% 0.003 76.5)"
+				]
+			},
+			"accent": {
+				"role": "primary",
+				"displayName": "Terracotta action",
+				"tonalRamp": [
+					"oklch(15% 0.050 35.4)",
+					"oklch(26% 0.080 35.4)",
+					"oklch(38% 0.114 35.4)",
+					"oklch(49% 0.144 35.4)",
+					"oklch(61% 0.116 35.4)",
+					"oklch(72% 0.086 35.4)",
+					"oklch(84% 0.053 35.4)",
+					"oklch(95% 0.022 35.4)"
+				]
+			},
+			"accent-hover": {
+				"role": "primary",
+				"displayName": "Action hover",
+				"tonalRamp": [
+					"oklch(15% 0.043 34.6)",
+					"oklch(26% 0.069 34.6)",
+					"oklch(38% 0.097 34.6)",
+					"oklch(49% 0.123 34.6)",
+					"oklch(61% 0.099 34.6)",
+					"oklch(72% 0.073 34.6)",
+					"oklch(84% 0.045 34.6)",
+					"oklch(95% 0.019 34.6)"
+				]
+			},
+			"on-accent": {
+				"role": "primary",
+				"displayName": "Action text",
+				"tonalRamp": [
+					"oklch(15% 0.002 78.3)",
+					"oklch(26% 0.002 78.3)",
+					"oklch(38% 0.003 78.3)",
+					"oklch(49% 0.004 78.3)",
+					"oklch(61% 0.004 78.3)",
+					"oklch(72% 0.003 78.3)",
+					"oklch(84% 0.002 78.3)",
+					"oklch(95% 0.001 78.3)"
+				]
+			},
+			"positive": {
+				"role": "secondary",
+				"displayName": "Success text",
+				"tonalRamp": [
+					"oklch(15% 0.023 165.2)",
+					"oklch(26% 0.037 165.2)",
+					"oklch(38% 0.053 165.2)",
+					"oklch(49% 0.067 165.2)",
+					"oklch(61% 0.054 165.2)",
+					"oklch(72% 0.040 165.2)",
+					"oklch(84% 0.025 165.2)",
+					"oklch(95% 0.010 165.2)"
+				]
+			},
+			"positive-bg": {
+				"role": "secondary",
+				"displayName": "Success surface",
+				"tonalRamp": [
+					"oklch(15% 0.007 154.9)",
+					"oklch(26% 0.011 154.9)",
+					"oklch(38% 0.015 154.9)",
+					"oklch(49% 0.019 154.9)",
+					"oklch(61% 0.016 154.9)",
+					"oklch(72% 0.012 154.9)",
+					"oklch(84% 0.007 154.9)",
+					"oklch(95% 0.003 154.9)"
+				]
+			},
+			"warning": {
+				"role": "secondary",
+				"displayName": "Warning text",
+				"tonalRamp": [
+					"oklch(15% 0.031 65.1)",
+					"oklch(26% 0.050 65.1)",
+					"oklch(38% 0.070 65.1)",
+					"oklch(49% 0.089 65.1)",
+					"oklch(61% 0.072 65.1)",
+					"oklch(72% 0.053 65.1)",
+					"oklch(84% 0.033 65.1)",
+					"oklch(95% 0.014 65.1)"
+				]
+			},
+			"warning-bg": {
+				"role": "secondary",
+				"displayName": "Warning surface",
+				"tonalRamp": [
+					"oklch(15% 0.014 83.1)",
+					"oklch(26% 0.022 83.1)",
+					"oklch(38% 0.031 83.1)",
+					"oklch(49% 0.039 83.1)",
+					"oklch(61% 0.032 83.1)",
+					"oklch(72% 0.023 83.1)",
+					"oklch(84% 0.014 83.1)",
+					"oklch(95% 0.006 83.1)"
+				]
+			},
+			"danger": {
+				"role": "secondary",
+				"displayName": "Danger text",
+				"tonalRamp": [
+					"oklch(15% 0.049 30.8)",
+					"oklch(26% 0.079 30.8)",
+					"oklch(38% 0.112 30.8)",
+					"oklch(49% 0.142 30.8)",
+					"oklch(61% 0.114 30.8)",
+					"oklch(72% 0.084 30.8)",
+					"oklch(84% 0.052 30.8)",
+					"oklch(95% 0.022 30.8)"
+				]
+			},
+			"danger-bg": {
+				"role": "secondary",
+				"displayName": "Danger surface",
+				"tonalRamp": [
+					"oklch(15% 0.008 34.3)",
+					"oklch(26% 0.013 34.3)",
+					"oklch(38% 0.018 34.3)",
+					"oklch(49% 0.022 34.3)",
+					"oklch(61% 0.018 34.3)",
+					"oklch(72% 0.013 34.3)",
+					"oklch(84% 0.008 34.3)",
+					"oklch(95% 0.003 34.3)"
+				]
+			},
+			"neutral-bg": {
+				"role": "neutral",
+				"displayName": "Neutral fill",
+				"tonalRamp": [
+					"oklch(15% 0.003 87.5)",
+					"oklch(26% 0.005 87.5)",
+					"oklch(38% 0.008 87.5)",
+					"oklch(49% 0.010 87.5)",
+					"oklch(61% 0.008 87.5)",
+					"oklch(72% 0.006 87.5)",
+					"oklch(84% 0.004 87.5)",
+					"oklch(95% 0.001 87.5)"
+				]
+			},
+			"focus": {
+				"role": "primary",
+				"displayName": "Focus ring",
+				"tonalRamp": [
+					"oklch(15% 0.050 35.4)",
+					"oklch(26% 0.080 35.4)",
+					"oklch(38% 0.114 35.4)",
+					"oklch(49% 0.144 35.4)",
+					"oklch(61% 0.116 35.4)",
+					"oklch(72% 0.086 35.4)",
+					"oklch(84% 0.053 35.4)",
+					"oklch(95% 0.022 35.4)"
+				]
+			},
+			"header": {
+				"role": "neutral",
+				"displayName": "Brand bar",
+				"tonalRamp": [
+					"oklch(15% 0.004 84.6)",
+					"oklch(26% 0.006 84.6)",
+					"oklch(38% 0.009 84.6)",
+					"oklch(49% 0.011 84.6)",
+					"oklch(61% 0.009 84.6)",
+					"oklch(72% 0.007 84.6)",
+					"oklch(84% 0.004 84.6)",
+					"oklch(95% 0.002 84.6)"
+				]
+			},
+			"header-ink": {
+				"role": "neutral",
+				"displayName": "Brand bar text",
+				"tonalRamp": [
+					"oklch(15% 0.004 75.4)",
+					"oklch(26% 0.007 75.4)",
+					"oklch(38% 0.010 75.4)",
+					"oklch(49% 0.012 75.4)",
+					"oklch(61% 0.010 75.4)",
+					"oklch(72% 0.007 75.4)",
+					"oklch(84% 0.004 75.4)",
+					"oklch(95% 0.002 75.4)"
+				]
+			},
+			"canvas-dark": {
+				"role": "neutral",
+				"displayName": "Dark · Canvas",
+				"tonalRamp": [
+					"oklch(15% 0.002 106.8)",
+					"oklch(26% 0.003 106.8)",
+					"oklch(38% 0.004 106.8)",
+					"oklch(49% 0.006 106.8)",
+					"oklch(61% 0.004 106.8)",
+					"oklch(72% 0.003 106.8)",
+					"oklch(84% 0.002 106.8)",
+					"oklch(95% 0.001 106.8)"
+				]
+			},
+			"surface-dark": {
+				"role": "neutral",
+				"displayName": "Dark · Panel surface",
+				"tonalRamp": [
+					"oklch(15% 0.002 106.9)",
+					"oklch(26% 0.004 106.9)",
+					"oklch(38% 0.006 106.9)",
+					"oklch(49% 0.007 106.9)",
+					"oklch(61% 0.006 106.9)",
+					"oklch(72% 0.004 106.9)",
+					"oklch(84% 0.003 106.9)",
+					"oklch(95% 0.001 106.9)"
+				]
+			},
+			"surface-tint-dark": {
+				"role": "neutral",
+				"displayName": "Dark · Selected surface",
+				"tonalRamp": [
+					"oklch(15% 0.008 55.5)",
+					"oklch(26% 0.012 55.5)",
+					"oklch(38% 0.017 55.5)",
+					"oklch(49% 0.022 55.5)",
+					"oklch(61% 0.018 55.5)",
+					"oklch(72% 0.013 55.5)",
+					"oklch(84% 0.008 55.5)",
+					"oklch(95% 0.003 55.5)"
+				]
+			},
+			"ink-dark": {
+				"role": "neutral",
+				"displayName": "Dark · Primary ink",
+				"tonalRamp": [
+					"oklch(15% 0.007 70.0)",
+					"oklch(26% 0.011 70.0)",
+					"oklch(38% 0.015 70.0)",
+					"oklch(49% 0.019 70.0)",
+					"oklch(61% 0.016 70.0)",
+					"oklch(72% 0.012 70.0)",
+					"oklch(84% 0.007 70.0)",
+					"oklch(95% 0.003 70.0)"
+				]
+			},
+			"muted-dark": {
+				"role": "neutral",
+				"displayName": "Dark · Muted ink",
+				"tonalRamp": [
+					"oklch(15% 0.009 71.1)",
+					"oklch(26% 0.015 71.1)",
+					"oklch(38% 0.021 71.1)",
+					"oklch(49% 0.027 71.1)",
+					"oklch(61% 0.022 71.1)",
+					"oklch(72% 0.016 71.1)",
+					"oklch(84% 0.010 71.1)",
+					"oklch(95% 0.004 71.1)"
+				]
+			},
+			"line-dark": {
+				"role": "neutral",
+				"displayName": "Dark · Divider",
+				"tonalRamp": [
+					"oklch(15% 0.005 101.2)",
+					"oklch(26% 0.007 101.2)",
+					"oklch(38% 0.010 101.2)",
+					"oklch(49% 0.013 101.2)",
+					"oklch(61% 0.011 101.2)",
+					"oklch(72% 0.008 101.2)",
+					"oklch(84% 0.005 101.2)",
+					"oklch(95% 0.002 101.2)"
+				]
+			},
+			"control-line-dark": {
+				"role": "neutral",
+				"displayName": "Dark · Control outline",
+				"tonalRamp": [
+					"oklch(15% 0.012 70.2)",
+					"oklch(26% 0.019 70.2)",
+					"oklch(38% 0.027 70.2)",
+					"oklch(49% 0.034 70.2)",
+					"oklch(61% 0.028 70.2)",
+					"oklch(72% 0.020 70.2)",
+					"oklch(84% 0.013 70.2)",
+					"oklch(95% 0.005 70.2)"
+				]
+			},
+			"accent-dark": {
+				"role": "primary",
+				"displayName": "Dark · Terracotta action",
+				"tonalRamp": [
+					"oklch(15% 0.039 46.7)",
+					"oklch(26% 0.062 46.7)",
+					"oklch(38% 0.088 46.7)",
+					"oklch(49% 0.111 46.7)",
+					"oklch(61% 0.090 46.7)",
+					"oklch(72% 0.066 46.7)",
+					"oklch(84% 0.041 46.7)",
+					"oklch(95% 0.017 46.7)"
+				]
+			},
+			"accent-hover-dark": {
+				"role": "primary",
+				"displayName": "Dark · Action hover",
+				"tonalRamp": [
+					"oklch(15% 0.029 49.9)",
+					"oklch(26% 0.046 49.9)",
+					"oklch(38% 0.066 49.9)",
+					"oklch(49% 0.083 49.9)",
+					"oklch(61% 0.067 49.9)",
+					"oklch(72% 0.050 49.9)",
+					"oklch(84% 0.030 49.9)",
+					"oklch(95% 0.013 49.9)"
+				]
+			},
+			"on-accent-dark": {
+				"role": "primary",
+				"displayName": "Dark · Action text",
+				"tonalRamp": [
+					"oklch(15% 0.016 35.5)",
+					"oklch(26% 0.025 35.5)",
+					"oklch(38% 0.035 35.5)",
+					"oklch(49% 0.045 35.5)",
+					"oklch(61% 0.036 35.5)",
+					"oklch(72% 0.027 35.5)",
+					"oklch(84% 0.016 35.5)",
+					"oklch(95% 0.007 35.5)"
+				]
+			},
+			"positive-dark": {
+				"role": "secondary",
+				"displayName": "Dark · Success text",
+				"tonalRamp": [
+					"oklch(15% 0.022 160.7)",
+					"oklch(26% 0.036 160.7)",
+					"oklch(38% 0.050 160.7)",
+					"oklch(49% 0.064 160.7)",
+					"oklch(61% 0.052 160.7)",
+					"oklch(72% 0.038 160.7)",
+					"oklch(84% 0.023 160.7)",
+					"oklch(95% 0.010 160.7)"
+				]
+			},
+			"positive-bg-dark": {
+				"role": "secondary",
+				"displayName": "Dark · Success surface",
+				"tonalRamp": [
+					"oklch(15% 0.013 162.7)",
+					"oklch(26% 0.021 162.7)",
+					"oklch(38% 0.029 162.7)",
+					"oklch(49% 0.037 162.7)",
+					"oklch(61% 0.030 162.7)",
+					"oklch(72% 0.022 162.7)",
+					"oklch(84% 0.014 162.7)",
+					"oklch(95% 0.006 162.7)"
+				]
+			},
+			"warning-dark": {
+				"role": "secondary",
+				"displayName": "Dark · Warning text",
+				"tonalRamp": [
+					"oklch(15% 0.034 83.7)",
+					"oklch(26% 0.055 83.7)",
+					"oklch(38% 0.077 83.7)",
+					"oklch(49% 0.098 83.7)",
+					"oklch(61% 0.079 83.7)",
+					"oklch(72% 0.058 83.7)",
+					"oklch(84% 0.036 83.7)",
+					"oklch(95% 0.015 83.7)"
+				]
+			},
+			"warning-bg-dark": {
+				"role": "secondary",
+				"displayName": "Dark · Warning surface",
+				"tonalRamp": [
+					"oklch(15% 0.014 77.3)",
+					"oklch(26% 0.023 77.3)",
+					"oklch(38% 0.032 77.3)",
+					"oklch(49% 0.041 77.3)",
+					"oklch(61% 0.033 77.3)",
+					"oklch(72% 0.025 77.3)",
+					"oklch(84% 0.015 77.3)",
+					"oklch(95% 0.006 77.3)"
+				]
+			},
+			"danger-dark": {
+				"role": "secondary",
+				"displayName": "Dark · Danger text",
+				"tonalRamp": [
+					"oklch(15% 0.029 34.7)",
+					"oklch(26% 0.048 34.7)",
+					"oklch(38% 0.067 34.7)",
+					"oklch(49% 0.085 34.7)",
+					"oklch(61% 0.069 34.7)",
+					"oklch(72% 0.051 34.7)",
+					"oklch(84% 0.031 34.7)",
+					"oklch(95% 0.013 34.7)"
+				]
+			},
+			"danger-bg-dark": {
+				"role": "secondary",
+				"displayName": "Dark · Danger surface",
+				"tonalRamp": [
+					"oklch(15% 0.016 33.4)",
+					"oklch(26% 0.026 33.4)",
+					"oklch(38% 0.037 33.4)",
+					"oklch(49% 0.047 33.4)",
+					"oklch(61% 0.038 33.4)",
+					"oklch(72% 0.028 33.4)",
+					"oklch(84% 0.017 33.4)",
+					"oklch(95% 0.007 33.4)"
+				]
+			},
+			"neutral-bg-dark": {
+				"role": "neutral",
+				"displayName": "Dark · Neutral fill",
+				"tonalRamp": [
+					"oklch(15% 0.006 75.0)",
+					"oklch(26% 0.009 75.0)",
+					"oklch(38% 0.013 75.0)",
+					"oklch(49% 0.016 75.0)",
+					"oklch(61% 0.013 75.0)",
+					"oklch(72% 0.009 75.0)",
+					"oklch(84% 0.006 75.0)",
+					"oklch(95% 0.002 75.0)"
+				]
+			},
+			"focus-dark": {
+				"role": "primary",
+				"displayName": "Dark · Focus ring",
+				"tonalRamp": [
+					"oklch(15% 0.039 46.7)",
+					"oklch(26% 0.062 46.7)",
+					"oklch(38% 0.088 46.7)",
+					"oklch(49% 0.111 46.7)",
+					"oklch(61% 0.090 46.7)",
+					"oklch(72% 0.066 46.7)",
+					"oklch(84% 0.041 46.7)",
+					"oklch(95% 0.017 46.7)"
+				]
+			}
+		},
+		"typographyMeta": {
+			"page-title": {
+				"displayName": "Page title",
+				"purpose": "Class name or current page."
+			},
+			"section-title": {
+				"displayName": "Section title",
+				"purpose": "Task inside a panel."
+			},
+			"body": {
+				"displayName": "Body",
+				"purpose": "Instructions, account details and form copy."
+			},
+			"status": {
+				"displayName": "Status",
+				"purpose": "Registration and membership states."
+			}
+		},
+		"motion": [
+			{
+				"name": "Control feedback",
+				"value": ".16s",
+				"purpose": "Button fill, border and pressed position. Reduced motion disables transitions."
+			}
+		],
+		"breakpoints": [
+			{
+				"name": "Compact roster (maximum)",
+				"value": "40rem"
+			},
+			{
+				"name": "Stacked overview (maximum)",
+				"value": "53rem"
+			},
+			{
+				"name": "Class navigation rail (minimum)",
+				"value": "60rem"
+			}
+		]
+	},
+	"components": [
+		{
+			"name": "Primary button",
+			"kind": "button",
+			"refersTo": "button-primary",
+			"description": "Action that advances the current step.",
+			"html": "<button type=\"button\" class=\"ds-button\">Confirm your name</button>",
+			"css": ":host { color-scheme: light dark; } .ds-button { font: 650 .91rem/1.55 system-ui, -apple-system, sans-serif; min-height: 2.75rem; padding: .55rem .85rem; border: 1px solid transparent; border-radius: .45rem; color: var(--on-accent, light-dark(#fffdfa, #321710)); background: var(--accent, light-dark(#a63b1f, #ffab82)); cursor: pointer; transition: background-color .16s, border-color .16s, transform .16s; } .ds-button:hover { background: var(--accent-hover, light-dark(#832b16, #ffc19f)); } .ds-button:active { transform: translateY(1px); } .ds-button:focus-visible { outline: 2px solid var(--focus, light-dark(#a63b1f, #ffab82)); outline-offset: 3px; } @media (prefers-reduced-motion: reduce) { .ds-button { transition: none; } }"
+		},
+		{
+			"name": "Secondary button",
+			"kind": "button",
+			"refersTo": "button-secondary",
+			"description": "Supporting action within the same task.",
+			"html": "<button type=\"button\" class=\"ds-button\">Check again</button>",
+			"css": ":host { color-scheme: light dark; } .ds-button { font: 650 .91rem/1.55 system-ui, -apple-system, sans-serif; min-height: 2.75rem; padding: .55rem .85rem; border: 1px solid var(--control-line, light-dark(#aaa092, #8c7b68)); border-radius: .45rem; color: var(--ink, light-dark(#221f1a, #fff4e8)); background: var(--surface, light-dark(#fffefa, #252521)); cursor: pointer; transition: background-color .16s, border-color .16s, transform .16s; } .ds-button:hover { background: var(--neutral-bg, light-dark(#eeebe4, #38322a)); } .ds-button:active { transform: translateY(1px); } .ds-button:focus-visible { outline: 2px solid var(--focus, light-dark(#a63b1f, #ffab82)); outline-offset: 3px; } @media (prefers-reduced-motion: reduce) { .ds-button { transition: none; } }"
+		},
+		{
+			"name": "Roster filter",
+			"kind": "input",
+			"refersTo": "input",
+			"description": "Filter roster entries by name or GitHub handle.",
+			"html": "<input class=\"ds-filter\" type=\"search\" aria-label=\"Find by name or @username\" placeholder=\"Find by name or @username\">",
+			"css": ":host { color-scheme: light dark; } .ds-filter { width: 100%; min-height: 2.75rem; padding: .5rem .65rem; color: var(--ink, light-dark(#221f1a, #fff4e8)); background: var(--surface, light-dark(#fffefa, #252521)); caret-color: var(--accent, light-dark(#a63b1f, #ffab82)); border: 1px solid var(--control-line, light-dark(#aaa092, #8c7b68)); border-radius: .4rem; font: 450 .91rem/1.55 system-ui, sans-serif; } .ds-filter::placeholder { color: var(--muted, light-dark(#615b52, #c9bbab)); opacity: 1; } .ds-filter:focus-visible { outline: 2px solid var(--focus, light-dark(#a63b1f, #ffab82)); outline-offset: 3px; }"
+		},
+		{
+			"name": "Class sections",
+			"kind": "nav",
+			"refersTo": "section-nav-active",
+			"description": "Compact class navigation with its current section underlined.",
+			"html": "<nav class=\"ds-nav\" aria-label=\"Class sections\"><a href=\"#roster\" aria-current=\"page\">Roster</a><a href=\"#assignments\">Assignments</a></nav>",
+			"css": ":host { color-scheme: light dark; } .ds-nav { display: flex; flex-wrap: wrap; gap: 0 .35rem; border-bottom: 1px solid var(--line, light-dark(#dfd8cd, #44433b)); } .ds-nav a { display: inline-flex; align-items: center; min-height: 2.75rem; padding-inline: .65rem; border-bottom: 2px solid transparent; color: var(--muted, light-dark(#615b52, #c9bbab)); font: 640 .92rem/1.55 system-ui, sans-serif; text-decoration: none; } .ds-nav a:is(:hover,:focus-visible,[aria-current=\"page\"]) { color: var(--accent, light-dark(#a63b1f, #ffab82)); border-bottom-color: var(--accent, light-dark(#a63b1f, #ffab82)); } .ds-nav a:focus-visible { outline: 2px solid var(--focus, light-dark(#a63b1f, #ffab82)); outline-offset: 3px; }"
+		},
+		{
+			"name": "Registration status",
+			"kind": "chip",
+			"refersTo": "status-success",
+			"description": "Text and a dot identify class membership.",
+			"html": "<span class=\"ds-status\">Class member</span>",
+			"css": ":host { color-scheme: light dark; } .ds-status { display: inline-flex; align-items: center; width: fit-content; gap: .4em; padding: .24em .58em; border-radius: .3rem; background: var(--positive-bg, light-dark(#e5f3e9, #243d31)); color: var(--positive, light-dark(#225944, #b1e4c8)); font: 680 .77rem/1.35 system-ui, sans-serif; } .ds-status::before { content: \"\"; width: .42rem; height: .42rem; border-radius: 50%; background: currentColor; flex: none; }"
+		},
+		{
+			"name": "Panel",
+			"kind": "card",
+			"refersTo": "panel",
+			"description": "Bounded workspace for a single task.",
+			"html": "<section class=\"ds-panel\"><h2>Class roster</h2></section>",
+			"css": ":host { color-scheme: light dark; } .ds-panel { background: var(--surface, light-dark(#fffefa, #252521)); color: var(--ink, light-dark(#221f1a, #fff4e8)); border: 1px solid var(--line, light-dark(#dfd8cd, #44433b)); border-radius: .8rem; padding: clamp(.9rem, 2.4vw, 1.45rem); } .ds-panel h2 { margin: 0; font: 710 clamp(1.12rem, 3vw, 1.35rem)/1.17 system-ui, sans-serif; letter-spacing: -.035em; }"
+		},
+		{
+			"name": "Roster disclosure",
+			"kind": "custom",
+			"refersTo": "roster-row",
+			"description": "Compact roster entry with an expandable account record.",
+			"html": "<details class=\"ds-row\"><summary><span class=\"ds-person\">Frida Öberg<small>@frida-dev</small></span><span class=\"ds-status\">Class member</span></summary><p>Linked GitHub account: @frida-dev</p></details>",
+			"css": ":host { color-scheme: light dark; } .ds-row { background: var(--surface, light-dark(#fffefa, #252521)); color: var(--ink, light-dark(#221f1a, #fff4e8)); border-block: 1px solid var(--line, light-dark(#dfd8cd, #44433b)); font: 1rem/1.55 system-ui, sans-serif; } .ds-row summary { display: grid; grid-template-columns: minmax(0,1fr) auto .65rem; align-items: center; cursor: pointer; gap: .65rem; min-height: 3.25rem; padding: .65rem .55rem; list-style: none; } .ds-row summary::-webkit-details-marker { display: none; } .ds-row summary::after { content: \"\"; width: .45rem; height: .45rem; border: solid currentColor; border-width: 0 1px 1px 0; transform: rotate(45deg); } .ds-row[open] summary::after { transform: rotate(225deg); } .ds-row summary:hover, .ds-row[open] { background: var(--surface-tint, light-dark(#fff3e8, #3c3028)); } .ds-row summary:focus-visible { outline: 2px solid var(--focus, light-dark(#a63b1f, #ffab82)); outline-offset: 3px; } .ds-person { font-weight: 680; overflow-wrap: anywhere; } .ds-person small { display: block; font-size: .82rem; font-weight: 500; color: var(--muted, light-dark(#615b52, #c9bbab)); } .ds-row p { margin: 0; padding: .65rem 1rem 1rem; } .ds-status { display: inline-flex; align-items: center; width: fit-content; gap: .4em; padding: .24em .58em; border-radius: .3rem; background: var(--positive-bg, light-dark(#e5f3e9, #243d31)); color: var(--positive, light-dark(#225944, #b1e4c8)); font: 680 .77rem/1.35 system-ui, sans-serif; } .ds-status::before { content: \"\"; width: .42rem; height: .42rem; border-radius: 50%; background: currentColor; flex: none; }"
+		}
+	],
+	"narrative": {
+		"northStar": "The class roster",
+		"overview": "The class roster is the teacher’s reference. Names sit on a shared left edge, with GitHub identities and registration states alongside them. Student pages use a single column to present the current step and its consequence.",
+		"keyCharacteristics": [
+			"A dark brand bar carries the product mark and session controls.",
+			"Ruled rows keep roster entries aligned as names wrap.",
+			"Written states and a colored dot make registration progress easy to scan."
+		],
+		"rules": [
+			{
+				"name": "The roster name rule",
+				"body": "Lead each roster entry with the student’s name. Keep the GitHub account visually secondary.",
+				"section": "typography"
+			}
+		],
+		"dos": [
+			"Do keep a status label visible beside its colored dot.",
+			"Do keep actions for a single student inside that student’s disclosure."
+		],
+		"donts": [
+			"Don't substitute a GitHub username for a known roster name.",
+			"Don't rely on the desktop column headers to explain a status on a phone."
+		]
+	}
+}

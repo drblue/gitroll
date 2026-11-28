@@ -64,8 +64,8 @@ export async function accountLinkControls(
 		const message = account.outcome === 'manual'
 			? 'Remove the class’s student team from the pending invitation on GitHub. If the invitation has already been accepted, remove the account from the team.'
 			: account.outcome === 'unverified'
-				? 'Git Invited could not verify that access was removed on GitHub. Check the invitation and the student team on GitHub.'
-				: 'Git Invited verified that this account has no access through the class’s student team.';
+				? 'Git Rolling could not verify that access was removed on GitHub. Check the invitation and the student team on GitHub.'
+				: 'Git Rolling verified that this account has no access through the class’s student team.';
 		return `<article class="account-record"><p><strong>${h(account.username)}</strong> · ${message}</p>
 			${account.outcome !== 'verified' ? accessForm(account, 'revoke', 'Check GitHub again') : ''}
 			${accessForm(account, 'restore', 'Allow registration again')}
