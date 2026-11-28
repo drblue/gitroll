@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { test } from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 import type { PushEvent } from '../src/native-history.ts';
 import { createNativeGitHubFixture } from './native-github-fixture.ts';
 import { setup, createClass, teacherBrowser } from './helpers.ts';
@@ -22,8 +23,16 @@ test('outside student claims once, starts a private assignment, and the teacher 
 	let remote = '';
 	const repoName = 'course-org/web-quiz-student-21';
 	let membershipChecks = 0;
+	const gate = Promise.withResolvers<void>();
+	let repositoryCreates = 0;
 	const app = await setup(t, {
-		native: github.github,
+		native: { ...github.github, async request(path, method, body) {
+			if (method === 'POST' && path === '/orgs/course-org/repos') {
+				repositoryCreates++;
+				await gate.promise;
+			}
+			return github.github.request(path, method, body);
+		} },
 		teamMembership: async () => { membershipChecks++; return 'none'; },
 	}, {
 		async metadata(id) {
@@ -59,15 +68,62 @@ test('outside student claims once, starts a private assignment, and the teacher 
 	assert.match(home, /Second/);
 	const start = home.match(/action="([^"]+\/native\/\d+\/start)"/)![1];
 	assert.equal((await outside.request(start, { csrf: 'incorrect' })).status, 403);
-	assert.equal((await outside.request(start, { csrf: token })).status, 303);
-	assert.match(await (await outside.request(studentPath)).text(), /Open GitHub invitation/);
-	github.permissions.add(repoName + '/' + student.username);
-	assert.equal((await outside.request(start, { csrf: token })).status, 303);
-	assert.match(await (await outside.request(studentPath)).text(), /Open repository/);
+	const setupPage = start.replace(/start$/, 'setup');
+	const state = async () => {
+		const response = await outside.request(setupPage + '.json');
+		assert.equal(response.status, 200);
+		return response.json() as Promise<{ status: string; step: number; error?: string }>;
+	};
+	async function waitFor(status: string, step: number) {
+		for (let attempt = 0; attempt < 100; attempt++) {
+			const seen = await state();
+			if (seen.status === status && seen.step === step) return;
+			await delay(10);
+		}
+		assert.fail(`Expected ${status} at step ${step}`);
+	}
+	// The repository operation is deliberately held open until both POSTs return.
+	try {
+		const first = await outside.request(start, { csrf: token });
+		assert.equal(first.status, 303);
+		assert.equal(first.headers.get('location'), setupPage);
+		assert.equal((await outside.request(start, { csrf: token })).headers.get('location'), setupPage);
+		await waitFor('working', 2);
+		const progress = await outside.request(setupPage);
+		assert.match(await progress.text(), /Repository setup/);
+		assert.equal(repositoryCreates, 1);
+		assert.equal((await app.browser().request(setupPage + '.json')).status, 401);
+		const signedOut = await app.browser().request(setupPage);
+		assert.equal(signedOut.status, 401);
+		assert.match(await signedOut.text(), /Sign in with GitHub/);
+	} finally { gate.resolve(); }
+	await waitFor('pending', 4);
+	const repo = github.repos.get(repoName)!;
+	repo.private = false;
+	try {
+		const classPage = await outside.request(studentPath);
+		assert.equal(classPage.status, 200);
+		assert.match(await classPage.text(), /Second/);
+		const blocked = await state();
+		assert.equal(blocked.status, 'failed');
+		assert.match(blocked.error ?? '', /visibility changed/);
+	} finally { repo.private = true; }
+	// Accept on GitHub without returning to the student page. The teacher must see it.
+	const collaborator = repoName + '/' + student.username;
+	assert.ok(github.invitations.delete(collaborator));
+	github.permissions.add(collaborator);
+	const afterAcceptance = await (await teacher.request(course + '/native/1')).text();
+	assert.match(afterAcceptance, /Repository access ready/);
+	assert.doesNotMatch(afterAcceptance, /Repository invitation pending/);
+	assert.equal(github.invitations.size, 0);
+	assert.equal(repositoryCreates, 1);
+	await waitFor('ready', 4);
+	assert.match(await (await outside.request(studentPath)).text(), />Launch</);
 	assert.equal((await outside.request(studentPath + '/native/1/repository')).headers.get('location'), 'https://github.com/' + repoName);
 	const classmate = app.browser();
 	await classmate.signIn(22, link);
 	assert.equal((await classmate.request(studentPath + '/native/1/repository')).status, 403);
+	assert.equal((await classmate.request(setupPage + '.json')).status, 403);
 	assert.equal(membershipChecks, 0);
 	const review = course + '/native/1';
 	assert.equal((await outside.request(review)).status, 403);

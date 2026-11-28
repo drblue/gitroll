@@ -2,7 +2,7 @@ import { createServer } from 'node:http';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { createNativeAssignments, nativeStudentAssignments } from './native-assignments.ts';
+import { createNativeAssignments, nativeStudentAssignments, type NativeAcceptance, type SetupStep } from './native-assignments.ts';
 import { createNativeReview } from './native-review.ts';
 import type { HistorySource } from './native-history.ts';
 import { createCloneApi, createCloneSource } from './native-clone.ts';
@@ -17,6 +17,11 @@ import type { GitHub, GitHubConfig } from './github.ts';
 import { escapeHtml as h, expiredForm, HttpError, page, positiveId, readForm, redirect } from './http.ts';
 import { createSessions, signInLink } from './session.ts';
 import { studentAssignments, registrationStatusPanel, studentRegistrationStatus, studentRoster, studentSignIn } from './student.ts';
+import { renderSetup, type StudentSetupState } from './student-setup.ts';
+
+function setupKey(classId: number, assignmentId: number, rosterId: number, accountId: number) {
+	return `${classId}:${assignmentId}:${rosterId}:${accountId}`;
+}
 
 export type AppConfig = {
 	databasePath: string;
@@ -47,8 +52,41 @@ export function createApp(config: AppConfig, options: { github?: GitHub; history
 	const invitationUrl = `https://github.com/orgs/${encodeURIComponent(config.github.organization)}/invitation`;
 	const css = readFileSync(new URL('./style.css', import.meta.url));
 	const classTabsScript = readFileSync(new URL('./class-tabs.js', import.meta.url));
+	const teacherReviewScript = readFileSync(new URL('./teacher-review.js', import.meta.url));
 	const teacherDialogsScript = readFileSync(new URL('./teacher-dialogs.js', import.meta.url));
+	const studentSetupScript = readFileSync(new URL('./student-setup.js', import.meta.url));
 	const logo = readFileSync(new URL('./logo.png', import.meta.url));
+	const setupJobs = new Map<string, { step: SetupStep; task: Promise<void> }>();
+	const setupFailures = new Map<string, { step: SetupStep; error: string }>();
+
+	function assertNativeLink(classId: number, rosterId: number, accountId: number) {
+		assertClassAccess(access, classId, accountId);
+		if (roster.linkedEntry(classId, accountId)?.id !== rosterId) {
+			throw new HttpError(409, 'Your class registration has changed. Ask your teacher to check your account link.');
+		}
+	}
+
+	async function refreshPending(classId: number, saved: NativeAcceptance) {
+		const { assignmentId, rosterId, accountId } = saved;
+		const assertEligible = () => assertNativeLink(classId, rosterId, accountId);
+		let conflict: string | undefined;
+		try {
+			await native.reconcileInvitation(assignmentId, rosterId, accountId, assertEligible);
+		} catch (error) {
+			if (!(error instanceof HttpError)) throw error;
+			if (error.status === 409) conflict = error.message;
+			else if (error.status !== 502 && error.status !== 503) throw error;
+		}
+		assertEligible();
+		const latest = native.find(classId, assignmentId) && native.acceptance(assignmentId, rosterId);
+		if (!latest || latest.accountId !== accountId) {
+			throw new HttpError(409, 'Your assignment repository changed. Reload the page.');
+		}
+		if (conflict && latest.status === 'pending' && latest.repoId === saved.repoId) {
+			return { ...latest, status: 'failed' as const, error: conflict };
+		}
+		return latest;
+	}
 
 	async function handle(request: IncomingMessage, response: ServerResponse) {
 		const url = new URL(request.url ?? '/', config.origin);
@@ -71,6 +109,16 @@ export function createApp(config: AppConfig, options: { github?: GitHub; history
 		if (request.method === 'GET' && path === '/teacher-dialogs.js') {
 			response.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8' });
 			response.end(teacherDialogsScript);
+			return;
+		}
+		if (request.method === 'GET' && path === '/teacher-review.js') {
+			response.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8' });
+			response.end(teacherReviewScript);
+			return;
+		}
+		if (request.method === 'GET' && path === '/student-setup.js') {
+			response.writeHead(200, { 'Content-Type': 'text/javascript; charset=utf-8' });
+			response.end(studentSetupScript);
 			return;
 		}
 		if (request.method === 'GET' && path === '/logo.png') {
@@ -124,25 +172,69 @@ export function createApp(config: AppConfig, options: { github?: GitHub; history
 			if (ownedRepository() !== id) throw new HttpError(409, 'Your assignment repository changed. Reload the page.');
 			return redirect(response, remote.replace(/\.git$/, '') + (repository[3] === 'invitation' ? '/invitations' : ''));
 		}
-		const start = /^\/classes\/(\d+)\/native\/(\d+)\/start$/.exec(path);
-		if (request.method === 'POST' && start) {
-			if (!session) throw expiredForm();
-			await readForm(request, session.csrf);
-			const classId = positiveId(start[1]);
+		const setup = /^\/classes\/(\d+)\/native\/(\d+)\/(start|setup|setup\.json)$/.exec(path);
+		const starting = request.method === 'POST' && setup?.[3] === 'start';
+		if (setup && (starting || (request.method === 'GET' && setup[3] !== 'start'))) {
+			if (!session) {
+				if (starting) throw expiredForm();
+				if (setup[3] === 'setup') return studentSignIn(response, 'Repository setup', path);
+				throw new HttpError(401, 'Sign in to your class to view repository setup.');
+			}
+			if (starting) await readForm(request, session.csrf);
+			const classId = positiveId(setup[1]), assignmentId = positiveId(setup[2]);
+			const { account } = session;
 			const current = classes.find(classId);
 			if (!current) throw new HttpError(404, 'Class not found.');
-			const linked = roster.linkedEntry(classId, session.account.id);
+			assertClassAccess(access, classId, account.id);
+			const linked = roster.linkedEntry(classId, account.id);
 			if (!linked) throw new HttpError(403, 'Register with your class before starting a native assignment.');
-			const eligible = () => {
-				assertClassAccess(access, classId, session.account.id);
-				if (roster.linkedEntry(classId, session.account.id)?.id !== linked.id) {
-					throw new HttpError(409, 'Your class registration has changed. Ask your teacher to check your account link.');
+			const assignment = native.find(classId, assignmentId);
+			if (!assignment) throw new HttpError(404, 'Assignment not found in this class.');
+			let saved = native.acceptance(assignmentId, linked.id);
+			if (saved && saved.accountId !== account.id) {
+				throw new HttpError(409, 'The roster account changed. Ask your teacher to reconcile repository access.');
+			}
+			const key = setupKey(classId, assignmentId, linked.id, account.id);
+			const base = `/classes/${classId}/native/${assignmentId}`;
+			if (!starting) {
+				if (!setupJobs.has(key) && saved?.status === 'pending') saved = await refreshPending(classId, saved);
+				const active = setupJobs.get(key);
+				const failure = setupFailures.get(key);
+				let state: StudentSetupState;
+				if (active) state = { status: 'working', step: active.step };
+				else if (saved?.status === 'pending' || saved?.status === 'ready') state = { status: saved.status, step: 4 };
+				else if (failure) state = { status: 'failed', ...failure };
+				else if (saved) {
+					state = { status: 'failed', step: saved.repoId ? 3 : 2, error: saved.error ?? 'Repository setup was interrupted. Try again.' };
+				} else state = { status: 'idle', step: 1 };
+				if (setup[3] === 'setup.json') {
+					response.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+					response.end(JSON.stringify(state));
+					return;
 				}
-			};
-			await enrollment.runForAccount(session.account.id, () =>
-				native.start(classId, current.slug, positiveId(start[2]), linked.id, session.account, eligible,
-					() => new Set(roster.entries(classId).flatMap((entry) => entry.account ? [entry.account.id] : []))));
-			return redirect(response, `/classes/${classId}`);
+				return renderSetup(response, assignment.title, base, session.csrf, state);
+			}
+			const eligible = () => assertNativeLink(classId, linked.id, account.id);
+			if (!setupJobs.has(key) && saved?.status !== 'ready') {
+				setupFailures.delete(key);
+				const requestedAt = new Date().toISOString();
+				let step: SetupStep = 1;
+				const task = enrollment.runForAccount(account.id, () =>
+					native.start(classId, current.slug, assignmentId, linked.id, account, eligible,
+						() => new Set(roster.entries(classId).flatMap((entry) => entry.account ? [entry.account.id] : [])),
+						(next) => { step = next; }, requestedAt))
+					.then(() => {}, (error: unknown) => {
+						const message = error instanceof HttpError ? error.message : 'Repository setup could not finish. Try again.';
+						setupFailures.set(key, { step, error: message });
+						if (setupFailures.size > 512) {
+							const oldest = setupFailures.keys().next().value;
+							if (oldest !== undefined) setupFailures.delete(oldest);
+						}
+					})
+					.finally(() => { setupJobs.delete(key); });
+				setupJobs.set(key, { get step() { return step; }, task });
+			}
+			return redirect(response, base + '/setup');
 		}
 		const registrationMatch = /^\/register\/(\d+)\/([A-Za-z0-9_-]{43})$/.exec(path);
 		const studentClass = /^\/classes\/(\d+)$/.exec(path);
@@ -196,8 +288,13 @@ export function createApp(config: AppConfig, options: { github?: GitHub; history
 					const a = native.acceptance(assignment.id, linked.id);
 					return a && a.accountId === account.id ? [a] : [];
 				});
+				const refreshed = await Promise.all(accepted.map((saved) => saved.status === 'pending'
+					&& !setupJobs.has(setupKey(classId, saved.assignmentId, linked.id, account.id)) ? refreshPending(classId, saved) : saved));
+				assertNativeLink(classId, linked.id, account.id);
 				const personalized = assignments.map((a) => ({ ...a, deadline: review.individualDeadline(a.id, linked.id) ?? a.deadline }));
-				const nativeRows = nativeStudentAssignments(classId, session.csrf, personalized, accepted);
+				const activeSetupIds = new Set(assignments.filter(({ id }) => setupJobs.has(setupKey(classId, id, linked.id, account.id)))
+					.map(({ id }) => id));
+				const nativeRows = nativeStudentAssignments(classId, session.csrf, personalized, refreshed, activeSetupIds);
 				const legacy = classes.assignments(classId);
 				const pending = latest.teamId !== null && legacy.length && membership !== 'active'
 					? registrationStatusPanel(latest, linked, session.csrf, invitationUrl) : '';
@@ -226,7 +323,7 @@ export function createApp(config: AppConfig, options: { github?: GitHub; history
 		response.setHeader('Cache-Control', 'no-store');
 		response.setHeader('Referrer-Policy', 'no-referrer');
 		response.setHeader('X-Content-Type-Options', 'nosniff');
-		response.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
+		response.setHeader('Content-Security-Policy', "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'");
 		void handle(request, response).catch((error: unknown) => {
 			if (response.headersSent) return response.destroy();
 			const status = error instanceof HttpError ? error.status : error instanceof GitHubError ? 502 : 500;
@@ -236,6 +333,9 @@ export function createApp(config: AppConfig, options: { github?: GitHub; history
 	});
 	let stopPolling: (() => void | Promise<void>) | undefined;
 	server.once('listening', () => { stopPolling = review.startPolling(); });
-	server.once('close', () => { void Promise.resolve(stopPolling?.()).finally(() => db.close()); });
+	server.once('close', () => {
+		void Promise.allSettled([Promise.resolve(stopPolling?.()), ...[...setupJobs.values()].map(({ task }) => task)])
+			.then(() => db.close());
+	});
 	return server;
 }

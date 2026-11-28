@@ -605,3 +605,75 @@ details[open] > summary::after { transform: rotate(225deg); margin-bottom: -.2re
 .snapshot-code { overflow: auto; padding: 1rem; background: var(--canvas); }
 .work-dialog dd ul { margin: 0; padding-inline-start: 1.25rem; }
 .work-dialog dd li + li { margin-top: .3rem; }
+
+.setup-announcement { margin-block-start: .55rem; color: var(--muted); font-size: .9rem; }
+
+.student-setup:not([data-status="working"]) .setup-announcement {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	margin: 0;
+	overflow: hidden;
+	clip-path: inset(50%);
+}
+
+.setup-steps {
+	display: grid;
+	gap: .25rem;
+	margin: 1.15rem 0;
+	padding: 0;
+	list-style: none;
+}
+
+.setup-steps li {
+	display: grid;
+	grid-template-columns: 1.8rem minmax(0, 1fr) auto;
+	align-items: start;
+	gap: .2rem .75rem;
+	padding: .65rem .6rem;
+	border: 1px solid transparent;
+	border-radius: .55rem;
+}
+
+.setup-step-number {
+	display: grid;
+	place-items: center;
+	min-height: 1.8rem;
+	background: var(--neutral-bg);
+	color: var(--muted);
+	border-radius: 50%;
+	font-size: .8rem;
+	font-weight: 700;
+	font-variant-numeric: tabular-nums;
+}
+
+.setup-steps p { margin: 0; font-size: .9rem; }
+.setup-steps strong { display: block; font-size: .95rem; }
+.setup-step-status { padding-block-start: .2rem; color: var(--muted); font-size: .78rem; font-weight: 650; }
+.setup-steps [data-complete="true"] .setup-step-number { color: var(--positive); background: var(--positive-bg); }
+.setup-steps [aria-current="step"] { background: var(--surface-tint); border-color: var(--line); }
+.setup-steps [aria-current="step"] .setup-step-number { background: var(--accent); color: var(--on-accent); }
+.setup-steps [aria-current="step"] .setup-step-status { color: var(--accent); }
+
+.setup-actions {
+	display: grid;
+	justify-items: start;
+	gap: .75rem;
+	padding-block-start: 1rem;
+	border-top: 1px solid var(--line);
+}
+
+.setup-actions[hidden] { display: none; }
+.setup-actions > p { margin: 0; }
+.student-setup[data-status="failed"] .setup-actions strong { color: var(--danger); }
+.setup-back { margin-block-start: .65rem; }
+
+@media (max-width: 32rem) {
+	.student main.shell:has(.student-setup) { padding-block-start: 2rem; }
+	.setup-steps li { grid-template-columns: 1.8rem minmax(0, 1fr); padding-block: .45rem; }
+	.setup-step-status { grid-column: 2; padding: 0; }
+	.setup-step-status:empty { display: none; }
+	.setup-actions > form, .setup-actions .row-actions, .setup-actions .row-actions > form { width: 100%; }
+}
+
+.setup-connection { margin-block-start: .75rem; }

@@ -31,6 +31,8 @@ export type NativeAcceptance = {
 	error: string | null;
 };
 
+export type SetupStep = 1 | 2 | 3 | 4;
+
 type AssignmentInput = Pick<NativeAssignment, 'title' | 'slug' | 'template' | 'deadline'>;
 type InternalAssignment = NativeAssignment & {
 	starterId: number | null;
@@ -89,6 +91,7 @@ export function createNativeAssignments(db: DatabaseSync, github: NativeGitHub |
 	`);
 	const client = github && nativeRepositoryClient(github, organization, teacherIds);
 	const operations = new Map<number, Promise<void>>();
+	const inviteChecks = new Map<string, Promise<'pending' | 'ready' | 'failed'>>();
 
 	function find(classId: number, id: number) {
 		return db.prepare(`SELECT ${assignmentColumns} FROM native_assignments WHERE class_id=? AND id=?`)
@@ -202,6 +205,37 @@ export function createNativeAssignments(db: DatabaseSync, github: NativeGitHub |
 				.all(classId) as NativeAssignment[];
 		},
 		acceptance,
+		async reconcileInvitation(id: number, rosterId: number, accountId: number, assertEligible: () => void = () => {}) {
+			const saved = acceptance(id, rosterId);
+			if (saved?.status !== 'pending' || !saved.repoId || saved.accountId !== accountId) return saved;
+			const eligibleLink = `SELECT 1 FROM roster_entries
+				JOIN native_assignments ON native_assignments.class_id=roster_entries.class_id
+				WHERE native_assignments.id=? AND roster_entries.id=? AND roster_entries.account_id=?
+					AND NOT EXISTS (SELECT 1 FROM class_access_revocations
+						WHERE class_id=roster_entries.class_id AND account_id=roster_entries.account_id)
+					AND NOT EXISTS (SELECT 1 FROM native_operations
+						WHERE class_id=roster_entries.class_id AND expires_at>?)`;
+			if (!db.prepare(eligibleLink).get(id, rosterId, accountId, Date.now())) return saved;
+			assertEligible();
+			const key = saved.repoId + '/' + accountId;
+			let check = inviteChecks.get(key);
+			if (!check) {
+				check = repositoryAccess().invitationStatus(saved.repoId, accountId).finally(() => inviteChecks.delete(key));
+				inviteChecks.set(key, check);
+			}
+			let status: 'pending' | 'ready' | 'failed';
+			try {
+				status = await check;
+			} catch (error) {
+				throw actionable(error);
+			}
+			assertEligible();
+			const error = status === 'failed' ? 'Your GitHub invitation is no longer active. Retry setup to request a new invitation.' : null;
+			if (status !== 'pending') db.prepare(`UPDATE native_acceptances SET status=?,error=?
+				WHERE assignment_id=? AND roster_id=? AND account_id=? AND repo_id=? AND started_at=? AND status='pending'
+					AND EXISTS (${eligibleLink})`).run(status, error, id, rosterId, accountId, saved.repoId, saved.startedAt, id, rosterId, accountId, Date.now());
+			return acceptance(id, rosterId);
+		},
 		acceptances(id: number) {
 			return db.prepare(`SELECT ${acceptanceColumns} FROM native_acceptances WHERE assignment_id=? ORDER BY roster_id`)
 				.all(id) as NativeAcceptance[];
@@ -236,8 +270,9 @@ export function createNativeAssignments(db: DatabaseSync, github: NativeGitHub |
 					.run(classId, title.trim(), slug, template, deadline, randomUUID()).lastInsertRowid);
 			});
 		},
-		async start(classId: number, classSlug: string, id: number, rosterId: number, account: Account, assertEligible: () => void, classmates: () => ReadonlySet<number> = () => new Set()) {
-			const requestedAt = new Date().toISOString();
+		async start(classId: number, classSlug: string, id: number, rosterId: number, account: Account, assertEligible: () => void,
+			classmates: () => ReadonlySet<number> = () => new Set(), progress: (step: SetupStep) => void = () => {},
+			requestedAt = new Date().toISOString()) {
 			return serialize(classId, async () => {
 				assertEligible();
 				const target = find(classId, id);
@@ -271,6 +306,7 @@ export function createNativeAssignments(db: DatabaseSync, github: NativeGitHub |
 					const saved = find(classId, id)!;
 					const marker = reservation ?? String(db.prepare('SELECT marker FROM native_acceptances WHERE assignment_id=? AND roster_id=?').get(id, rosterId)!.marker);
 					const frozen = saved.template ? `${organization}/gitroll-starter-${saved.starterKey}` : null;
+					progress(2);
 					const repo = existing?.repoId ? await remote.recorded(existing.repoId) : await remote.ensure(repoName, marker, frozen);
 					db.prepare(`UPDATE native_acceptances SET repo_id=?,repo_name=?,repo_created_at=?,default_branch=COALESCE(default_branch,?)
 						WHERE assignment_id=? AND roster_id=?`).run(repo.id, repo.full_name.split('/')[1], repo.created_at, repo.default_branch, id, rosterId);
@@ -280,7 +316,8 @@ export function createNativeAssignments(db: DatabaseSync, github: NativeGitHub |
 						db.prepare('UPDATE native_acceptances SET starter_sha=? WHERE assignment_id=? AND roster_id=?').run(first.sha, id, rosterId);
 					}
 					assertEligible();
-					const status = await remote.grant(repo, account, classmates(), assertEligible);
+					progress(3);
+					const status = await remote.grant(repo, account, classmates(), assertEligible, () => progress(4));
 					assertEligible();
 					db.prepare('UPDATE native_acceptances SET status=?,error=NULL WHERE assignment_id=? AND roster_id=?').run(status, id, rosterId);
 					return acceptance(id, rosterId)!;
@@ -357,25 +394,26 @@ export function nativeTeacherAssignments(path: string, csrf: string, classSlug: 
 	</section>`;
 }
 
-export function nativeStudentAssignments(classId: number, csrf: string, assignments: NativeAssignment[], acceptances: NativeAcceptance[]) {
+export function nativeStudentAssignments(
+	classId: number, csrf: string, assignments: NativeAssignment[], acceptances: NativeAcceptance[],
+	activeSetupIds: ReadonlySet<number> = new Set(),
+) {
 	if (!assignments.length) return '';
 	const rows = assignments.map((item) => {
 		const saved = acceptances.find((entry) => entry.assignmentId === item.id);
 		const path = `/classes/${classId}/native/${item.id}`;
-		const repo = saved?.repoId && path + '/repository';
-		const action = path + '/start';
-		const pending = saved?.status === 'pending' && repo;
-		const requestAccess = (label: string, secondary = false) => `<form method="post" action="${action}">
-			${csrfInput(csrf)}<button${secondary ? ' class="secondary"' : ''}>${label}</button></form>`;
+		const active = activeSetupIds.has(item.id);
+		const status = active ? 'Repository setup is in progress.' : saved?.status === 'failed'
+			? 'Repository setup stopped.' : saved?.status === 'pending' ? 'GitHub invitation pending.' : '';
+		const action = !active && saved?.status === 'ready' && saved.repoId
+			? `<a class="button" href="${path}/repository" aria-label="Launch ${h(item.title)}">Launch</a>`
+			: active || saved
+				? `<a class="button" href="${path}/setup">${active ? 'View setup progress' : saved?.status === 'pending' ? 'Continue setup' : 'Resume setup'}</a>`
+				: `<form method="post" action="${path}/start">${csrfInput(csrf)}<button>Start assignment</button></form>`;
 		return `<li><strong class="row-name">${h(item.title)}</strong>
 			${item.deadline ? `<p class="muted">Deadline <time datetime="${h(item.deadline)}">${h(formatDeadline(item.deadline))}</time></p>` : ''}
-			${saved?.status === 'failed' ? `<p role="status">${h(saved.error ?? 'Repository setup was interrupted. Try again.')}</p>` : ''}
-			${saved?.status === 'provisioning' ? '<p role="status">Repository setup is in progress.</p>' : ''}
-			${pending ? `<p>Accept the repository invitation with the same GitHub account.</p>
-				<div class="row-actions"><a class="button" href="${h(path)}/invitation">Open GitHub invitation</a>
-					${requestAccess('Check repository access', true)}</div>`
-				: saved?.status === 'ready' && repo ? `<a class="button" href="${h(repo)}">Open repository</a>`
-				: requestAccess(saved ? 'Resume setup' : 'Start assignment')}
+			${status ? `<p class="muted">${status}</p>` : ''}
+			${action}
 		</li>`;
 	});
 	return `<section class="panel student-panel"><h2>Class assignments</h2><ul class="assignment-list">${rows.join('')}</ul></section>`;

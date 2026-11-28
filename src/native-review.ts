@@ -16,6 +16,8 @@ type Options = {
 };
 const maxWebhookBytes = 25 * 1024 * 1024;
 const deletedRef = '0'.repeat(40);
+const invitationBatchSize = 4;
+const invitationReady = 'Repository access ready';
 const deadlineLabels = {
 	none: 'No deadline', pending: 'Deadline has not passed', unknown: 'Could not verify the deadline version',
 	empty: 'Empty repository at deadline', missing: 'No repository at deadline',
@@ -106,6 +108,14 @@ export function createNativeReview({ db, native, github, organization, archiveDi
 	}
 
 	async function reviewRow(entry: Pick<RosterEntry,'id'|'displayName'|'account'>, a: NativeAcceptance | undefined, assn: NativeAssignment, base: string, csrf: string) {
+		let invitationError: string | undefined;
+		if (a?.status === 'pending' && entry.account?.id === a.accountId) {
+			try {
+				a = await native.reconcileInvitation(assn.id, entry.id, a.accountId);
+			} catch (error) {
+				invitationError = error instanceof HttpError ? error.message : 'Reload the page to retry.';
+			}
+		}
 		const individual = extension(assn.id,entry.id);
 		const cutoff = individual ?? assn.deadline;
 		const studentLate = !!(a && cutoff && a.startedAt > cutoff);
@@ -114,8 +124,10 @@ export function createNativeReview({ db, native, github, organization, archiveDi
 		if (a?.status === 'failed') { summary = 'Provisioning failed'; tone = 'danger'; }
 		else if (a?.status === 'provisioning') summary = 'Provisioning';
 		else if (studentLate) { summary = 'Started after deadline'; tone = 'warning'; }
+		else if (invitationError) { summary = 'Could not verify repository invitation'; tone = 'warning'; }
 		else if (a?.status === 'pending') summary = 'Repository invitation pending';
 		else if (a && individual) { summary = 'Extension granted'; tone = 'success'; }
+		else if (a?.status === 'ready') { summary = invitationReady; tone = 'success'; }
 		let metrics = '';
 		const lacksRepository = !a?.repoId || (a.repoCreatedAt && cutoff && a.repoCreatedAt > cutoff);
 		const provisioning = a?.error ? `<dt>Provisioning</dt><dd>${h(a.error)}</dd>` : '';
@@ -125,7 +137,7 @@ export function createNativeReview({ db, native, github, organization, archiveDi
 		let content = provisioning + (lacksRepository ? cutoffStatus : '');
 
 		const repoId = a?.repoId;
-		if (repoId) {
+		if (a && repoId) {
 			try {
 				let stale = false;
 				const current = await history.current(a).catch((error) => {
@@ -160,11 +172,19 @@ export function createNativeReview({ db, native, github, organization, archiveDi
 		}
 		const owner = a ? '@' + a.username : entry.account ? '@' + entry.account.username : 'Unlinked';
 		const mismatch = a && a.accountId !== entry.account?.id;
+		const access = invitationError ? 'Could not verify repository invitation'
+			: a?.status === 'pending' ? 'Repository invitation pending'
+				: a?.status === 'ready' ? invitationReady : '';
+		const watchInvitation = a?.status === 'pending' && !mismatch;
+		const accessMarker = watchInvitation ? ' data-review-access' : '';
+		const summaryMarker = watchInvitation && access === summary
+			? ` data-review-access data-review-ready="${individual ? 'Extension granted' : invitationReady}"` : '';
 		const name = h(entry.displayName);
 		const workId = 'work-' + entry.id;
 		const work = (content || a) ? `<dialog class="panel assignment-dialog work-dialog" id="${workId}" aria-labelledby="${workId}-title">
 			<h2 id="${workId}-title">Student work for ${name}</h2>
 			<dl>${content}
+				${access ? `<dt>Repository access</dt><dd${accessMarker}>${access}${invitationError ? '. ' + h(invitationError) : ''}</dd>` : ''}
 				${cutoff ? `<dt>${individual ? 'Individual deadline' : 'Assignment deadline'}</dt><dd>${h(formatDeadline(cutoff))}</dd>` : ''}
 				${a ? `<dt>Started</dt><dd>${h(formatDeadline(a.startedAt))}${studentLate ? ' · After deadline' : ''}</dd>` : ''}
 				${mismatch ? '<dt>Account link</dt><dd>The original repository owner differs from the current roster link. Reconcile repository access in GitHub.</dd>' : ''}
@@ -172,9 +192,10 @@ export function createNativeReview({ db, native, github, organization, archiveDi
 			<button class="secondary" type="button" commandfor="${workId}" command="close">Close</button>
 		</dialog>` : '';
 		const deadlineAction = individual ? 'Edit deadline' : 'Set deadline';
-		return `<li class="review-row">
+		return `<li class="review-row" data-review-entry="${entry.id}"${watchInvitation ? ' data-invitation-pending' : ''}>
 			<div class="review-identity"><strong>${name}</strong><small>${h(owner)}</small></div>
-			<div class="review-state"><span class="status" data-tone="${tone}">${summary}</span>
+			<div class="review-state"><span class="status" data-tone="${tone}"${summaryMarker}>${summary}</span>
+				${access && access !== summary ? `<small${accessMarker}>${access}</small>` : ''}
 				${metrics ? `<div class="review-metrics">${metrics}</div>` : ''}
 				${individual ? `<small>Individual deadline · ${h(formatDeadline(individual))}</small>` : ''}
 			</div>
@@ -200,12 +221,35 @@ export function createNativeReview({ db, native, github, organization, archiveDi
 	}
 
 	async function handleTeacher(req: IncomingMessage, res: ServerResponse, url: URL, workspace: Workspace) {
-		const match = /^\/teacher\/classes\/(\d+)\/native\/(\d+)(?:\/(review|extensions|snapshot|repository|branches)(?:\/(\d+))?)?$/.exec(url.pathname);
+		const match = /^\/teacher\/classes\/(\d+)\/native\/(\d+)(?:\/(review|extensions|snapshot|repository|branches|invitation-status\.json)(?:\/(\d+))?)?$/.exec(url.pathname);
 		if (!match || (req.method === 'POST' && match[3] !== 'extensions')) return false;
 		const classId = positiveId(match[1]), id = positiveId(match[2]);
 		const a = native.find(classId,id);
 		if (!a) throw new HttpError(404,'Assignment not found.');
 		const base = `/teacher/classes/${classId}/native/${id}`;
+		if (req.method === 'GET' && match[3] === 'invitation-status.json' && !match[4]) {
+			const requested = url.searchParams.getAll('student');
+			if (requested.length < 1 || requested.length > invitationBatchSize) throw new HttpError(400, 'Select one to four students.');
+			const ids = new Set(requested.map(positiveId));
+			const results = await Promise.all([...ids].map(async (student) => {
+				const entry = roster.entry(classId, student);
+				const saved = native.acceptance(id, student);
+				if (!entry?.account || !saved?.repoId || saved.accountId !== entry.account.id) return { student, status: 'unavailable' };
+				try {
+					const checked = saved.status === 'pending'
+						? await native.reconcileInvitation(id, student, saved.accountId)
+						: saved;
+					const status = checked?.status;
+					return { student, status: status === 'ready' || status === 'pending' || status === 'failed' ? status : 'unavailable' };
+				} catch {
+					return { student, status: 'pending' };
+				}
+			}));
+			res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+			res.end(JSON.stringify(results));
+			return true;
+		}
+		if (match[3] === 'invitation-status.json') return false;
 		const entries = roster.entries(classId);
 		const started = native.acceptances(id);
 		if (match[3] === 'extensions' && req.method === 'POST') {
@@ -239,7 +283,7 @@ export function createNativeReview({ db, native, github, organization, archiveDi
 		const rows: string[] = [];
 		for (let i = 0; i < students.length; i += 4) rows.push(...await Promise.all(students.slice(i,i+4).map(e => reviewRow(e,started.find(s => s.rosterId === e.id),a,base,workspace.csrf))));
 		const body = `<p class="review-context">${a.deadline ? 'Deadline ' + h(formatDeadline(a.deadline)) : 'No assignment deadline'}</p>
-			<section class="panel"><div class="section-heading"><h2>Student work</h2><span class="list-total">${students.length} ${students.length === 1 ? 'student' : 'students'}</span></div>${rows.length ? `<ul class="review-list">${rows.join('')}</ul>` : '<p>No students on the class roster.</p>'}</section>`;
+			<section class="panel"><div class="section-heading"><h2>Student work</h2><span class="list-total">${students.length} ${students.length === 1 ? 'student' : 'students'}</span></div>${rows.length ? `<ul class="review-list" data-invitation-status="${base}/invitation-status.json">${rows.join('')}</ul><script type="module" src="/teacher-review.js"></script>` : '<p>No students on the class roster.</p>'}</section>`;
 		page(res,200,a.title,body,{ ...workspace, back: `<a class="back-link" href="/teacher/classes/${classId}?tab=assignments">Class assignments</a>` });
 		return true;
 	}

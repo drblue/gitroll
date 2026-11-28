@@ -2,7 +2,10 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
 import { test, type TestContext } from 'node:test';
+import { GitHubError } from '../src/github.ts';
+import { classAccessStore } from '../src/class-access.ts';
 import { createNativeAssignments } from '../src/native-assignments.ts';
+import { rosterStore } from '../src/roster.ts';
 import { createClass, setup, teacherBrowser } from './helpers.ts';
 import { createNativeGitHubFixture } from './native-github-fixture.ts';
 
@@ -240,5 +243,66 @@ test('a pending invitation can be checked after a GitHub repository rename by re
 	assert.equal(ready.repoName, 'renamed_by_teacher');
 	assert.equal(ready.repoId, pending.repoId);
 	assert.equal(repos.get(old)?.id, unrelated.id);
+	assert.equal(invitations.size, 0);
+});
+
+test('read-only invitation reconciliation verifies the current GitHub identity and roster link', async (t) => {
+	const { service, db, github, permissions, invitations, addAccount } = fixture(t);
+	const roster = rosterStore(db);
+	const access = classAccessStore(db);
+	db.exec('ALTER TABLE classes ADD COLUMN team_id INTEGER');
+	roster.saveEntry(classId, { name: 'Alice' });
+	roster.linkAccount(classId, null, 1, alice, { status: 'claimed' });
+	const id = await service.save(classId, { ...base, template: null });
+	const pending = await service.start(classId, course, id, 1, alice, eligible);
+	const repo = 'school/' + pending.repoName;
+	let permissionResponse: (() => unknown) | undefined;
+	const checked = createNativeAssignments(db, {
+		...github,
+		async request(route, method = 'GET') {
+			assert.equal(method, 'GET');
+			if (permissionResponse && route.endsWith('/permission')) return permissionResponse();
+			return github.request(route, method);
+		},
+	}, 'school');
+
+	assert.equal((await checked.reconcileInvitation(id, 1, alice.id))?.status, 'pending');
+	assert.ok(invitations.delete(repo + '/alice'));
+	permissionResponse = () => { throw new GitHubError('Not a collaborator', 404); };
+	const expired = await checked.reconcileInvitation(id, 1, alice.id);
+	assert.equal(expired?.status, 'failed');
+	assert.match(expired?.error ?? '', /request a new invitation/);
+	assert.equal(invitations.size, 0);
+	const retried = await service.start(classId, course, id, 1, alice, eligible);
+	assert.equal(retried.repoId, pending.repoId);
+	assert.equal(retried.status, 'pending');
+	assert.ok(invitations.delete(repo + '/alice'));
+	permissionResponse = () => { throw new GitHubError('Unavailable', 503); };
+	await assert.rejects(checked.reconcileInvitation(id, 1, alice.id), /GitHub returned HTTP 503/);
+	permissionResponse = () => ({ permission: 'write', role_name: 'maintain', user: { id: alice.id } });
+	await assert.rejects(checked.reconcileInvitation(id, 1, alice.id), /different repository role/);
+	permissionResponse = () => ({ permission: 'write', user: { id: bob.id } });
+	await assert.rejects(checked.reconcileInvitation(id, 1, alice.id), /GitHub could not confirm/);
+	assert.equal(service.acceptance(id, 1)?.status, 'pending');
+
+	permissionResponse = () => {
+		roster.unlinkMember(classId, 1, alice.id);
+		return { permission: 'write', user: { id: alice.id } };
+	};
+	assert.equal((await checked.reconcileInvitation(id, 1, alice.id))?.status, 'pending');
+	roster.linkAccount(classId, null, 1, alice);
+
+	permissionResponse = () => {
+		access.save(classId, alice, 'verified');
+		return { permission: 'write', user: { id: alice.id } };
+	};
+	assert.equal((await checked.reconcileInvitation(id, 1, alice.id))?.status, 'pending');
+	access.restore(classId, alice.id);
+
+	permissionResponse = undefined;
+	addAccount({ ...alice, username: 'alice-renamed' });
+	permissions.add(repo + '/alice-renamed');
+	assert.equal((await checked.reconcileInvitation(id, 1, alice.id))?.status, 'ready');
+	assert.equal(service.acceptance(id, 1)?.status, 'ready');
 	assert.equal(invitations.size, 0);
 });

@@ -104,6 +104,63 @@ export function nativeRepositoryClient(github: NativeGitHub, organization: strin
 		}
 	}
 
+	async function recorded(id: number) {
+		const item = repository(await github.request('/repositories/' + id));
+		const [owner] = item.full_name.split('/');
+		path(item.full_name);
+		if (owner.toLowerCase() !== organization.toLowerCase()) {
+			throw new HttpError(409, 'The recorded repository has moved outside the organization.');
+		}
+		return privateRepository(item, item.full_name, '', id);
+	}
+
+	async function currentUsername(accountId: number) {
+		const user = record(await github.request('/user/' + accountId));
+		if (user.id !== accountId || typeof user.login !== 'string' || !user.login) {
+			throw new GitHubError('GitHub account identity could not be verified');
+		}
+		return encodeURIComponent(user.login);
+	}
+
+	async function hasWriteAccess(base: string, username: string, accountId: number) {
+		let result: Record<string, unknown>;
+		try {
+			result = record(await github.request(base + '/collaborators/' + username + '/permission'));
+		} catch (error) {
+			if (error instanceof GitHubError && error.status === 404) return false;
+			throw error;
+		}
+		if (record(result.user).id !== accountId) throw new GitHubError('GitHub returned permissions for another account');
+		if (result.permission === 'admin' || result.permission === 'maintain'
+			|| (result.permission === 'write' && result.role_name && result.role_name !== 'write')) {
+			throw new HttpError(409, 'This account has a different repository role. Review its GitHub permissions.');
+		}
+		if (result.permission === 'write') return true;
+		if (result.permission === 'read' || result.permission === 'triage' || result.permission === 'none') return false;
+		throw new GitHubError('GitHub returned an unknown repository permission');
+	}
+
+	async function pendingInvitation(base: string, accountId: number) {
+		for (let page = 1; ; page++) {
+			const results = await github.request(base + '/invitations?per_page=100&page=' + page);
+			if (!Array.isArray(results)) throw new GitHubError('GitHub did not return repository invitations');
+			for (const value of results) {
+				const invitation = record(value);
+				if (invitation.expired !== true && invitation.invitee && record(invitation.invitee).id === accountId) {
+					if (invitation.permissions !== 'write') throw new HttpError(409, 'An invitation with different permissions already exists. Review it in GitHub.');
+					return true;
+				}
+			}
+			if (results.length < 100) return false;
+		}
+	}
+
+	async function verifyIdentity(repo: Repository) {
+		const current = await find(repo.full_name);
+		if (!current) throw new HttpError(409, 'The recorded repository is unavailable.');
+		privateRepository(current, repo.full_name, '', repo.id);
+	}
+
 	return {
 		assertOrganizationIsolation,
 		async assertAvailable(name: string) {
@@ -116,14 +173,15 @@ export function nativeRepositoryClient(github: NativeGitHub, organization: strin
 			if (!item || !item.is_template) throw new HttpError(422, 'The installation must be able to read this repository and it must be marked as a template.');
 			return { ...await commit(item), id: item.id };
 		},
-		async recorded(id: number) {
-			const item = repository(await github.request('/repositories/' + id));
-			const [owner] = item.full_name.split('/');
-			path(item.full_name);
-			if (owner.toLowerCase() !== organization.toLowerCase()) {
-				throw new HttpError(409, 'The recorded repository has moved outside the organization.');
-			}
-			return privateRepository(item, item.full_name, '', id);
+		recorded,
+		async invitationStatus(id: number, accountId: number): Promise<'pending' | 'ready' | 'failed'> {
+			const repo = await recorded(id);
+			const base = path(repo.full_name);
+			if (await pendingInvitation(base, accountId)) return 'pending';
+			const username = await currentUsername(accountId);
+			const hasAccess = await hasWriteAccess(base, username, accountId);
+			await verifyIdentity(repo);
+			return hasAccess ? 'ready' : 'failed';
 		},
 		async ensure(name: string, marker: string, template: string | null, savedId?: number | null) {
 			const fullName = organization + '/' + name;
@@ -162,45 +220,29 @@ export function nativeRepositoryClient(github: NativeGitHub, organization: strin
 			privateRepository(existing, fullName, marker, id);
 			await github.request(path(fullName), 'DELETE');
 		},
-		async grant(repo: Repository, account: Account, classmates: ReadonlySet<number>, assertEligible: () => void): Promise<'pending' | 'ready'> {
+		async grant(repo: Repository, account: Account, classmates: ReadonlySet<number>, assertEligible: () => void,
+			verify: () => void): Promise<'pending' | 'ready'> {
 			const base = path(repo.full_name);
 			await assertRepositoryIsolation(base, account.id, classmates);
-			const user = record(await github.request('/user/' + account.id));
-			if (user.id !== account.id || typeof user.login !== 'string') throw new GitHubError('GitHub account identity could not be verified');
-			const username = encodeURIComponent(user.login);
-			async function hasWriteAccess() {
-				try {
-					const result = record(await github.request(base + '/collaborators/' + username + '/permission'));
-					if (record(result.user).id !== account.id) throw new GitHubError('GitHub returned permissions for another account');
-					if (result.permission === 'admin' || (result.permission === 'write' && result.role_name && result.role_name !== 'write')) {
-						throw new HttpError(409, 'This account has a different repository role. Review its GitHub permissions.');
-					}
-					return result.permission === 'write';
-				} catch (error) {
-					if (!(error instanceof GitHubError) || error.status !== 404) throw error;
-					return false;
-				}
+			const username = await currentUsername(account.id);
+			if (await hasWriteAccess(base, username, account.id)) {
+				verify();
+				await verifyIdentity(repo);
+				return 'ready';
 			}
-			if (await hasWriteAccess()) return 'ready';
-			for (let page = 1; ; page++) {
-				const results = await github.request(base + '/invitations?per_page=100&page=' + page);
-				if (!Array.isArray(results)) throw new GitHubError('GitHub did not return repository invitations');
-				for (const value of results) {
-					const invitation = record(value);
-					if (invitation.expired !== true && invitation.invitee && record(invitation.invitee).id === account.id) {
-						if (invitation.permissions !== 'write') throw new HttpError(409, 'An invitation with different permissions already exists. Review it in GitHub.');
-						return 'pending';
-					}
-				}
-				if (results.length < 100) break;
+			if (await pendingInvitation(base, account.id)) {
+				verify();
+				return 'pending';
 			}
-			const current = await find(repo.full_name);
-			if (!current) throw new HttpError(409, 'The recorded repository is unavailable.');
-			privateRepository(current, repo.full_name, '', repo.id);
+			await verifyIdentity(repo);
 			assertEligible();
 			const invite = await github.request(base + '/collaborators/' + username, 'PUT', { permission: 'push' });
+			verify();
 			if (invite === undefined) {
-				if (await hasWriteAccess()) return 'ready';
+				if (await hasWriteAccess(base, username, account.id)) {
+					await verifyIdentity(repo);
+					return 'ready';
+				}
 				throw new GitHubError('GitHub did not confirm write access');
 			}
 			const invitation = record(invite);
