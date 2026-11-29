@@ -5,18 +5,19 @@ import { isCommitId } from './native-archive.ts';
 import { githubHistorySource, historyStore, type CurrentEvidence, type DeadlineEvidence, type HistorySource } from './native-history.ts';
 import { formatDeadline, deadlineFields, parseDeadline } from './deadlines.ts';
 import { csrfInput, escapeHtml as h, HttpError, page, positiveId, readForm, redirect } from './http.ts';
-import type { NativeAssignments, NativeAssignment, NativeAcceptance } from './native-assignments.ts';
+import { assignmentForm, courseworkDataStatus, type AssignmentProgress, type NativeAssignments, type NativeAssignment, type NativeAcceptance } from './native-assignments.ts';
 import type { NativeGitHub } from './github.ts';
 import type { rosterStore, RosterEntry } from './roster.ts';
 
 type Workspace = { account: string; csrf: string };
 type Options = {
 	db: DatabaseSync; native: NativeAssignments; github?: NativeGitHub; organization: string; archiveDir: string;
-	roster: ReturnType<typeof rosterStore>; source?: HistorySource;
+	roster: ReturnType<typeof rosterStore>; classSlug(id: number): string; source?: HistorySource;
 };
 const maxWebhookBytes = 25 * 1024 * 1024;
 const deletedRef = '0'.repeat(40);
 const invitationBatchSize = 4;
+const evidenceTtl = 5 * 60_000;
 const invitationReady = 'Repository access ready';
 const deadlineLabels = {
 	none: 'No deadline', pending: 'Deadline has not passed', unknown: 'Could not verify the deadline version',
@@ -44,7 +45,18 @@ function versionFields(state: CurrentEvidence, deadline: DeadlineEvidence, path:
 		<dt>Current version</dt><dd>${current ? `<span class="changed-revision"><code>${shortRevision(current,deadline.sha)}</code> on ${h(state.branch)} · Changed since deadline</span>` : 'Empty repository'}</dd>`;
 }
 
-export function createNativeReview({ db, native, github, organization, archiveDir, roster, source }: Options) {
+function relativeCommitTime(date: string) {
+	const minutes = Math.round((Date.parse(date) - Date.now()) / 60_000);
+	if (Math.abs(minutes) < 1) return 'Just now';
+	const hours = Math.round(minutes / 60);
+	const days = Math.round(hours / 24);
+	const formatter = new Intl.RelativeTimeFormat('en', { numeric: 'always' });
+	if (Math.abs(minutes) < 60) return formatter.format(minutes, 'minute');
+	if (Math.abs(hours) < 24) return formatter.format(hours, 'hour');
+	return formatter.format(days, 'day');
+}
+
+export function createNativeReview({ db, native, github, organization, archiveDir, roster, classSlug, source }: Options) {
 	db.exec(`
 		CREATE TABLE IF NOT EXISTS native_extensions (
 			assignment_id INTEGER NOT NULL REFERENCES native_assignments(id), roster_id INTEGER NOT NULL, deadline TEXT NOT NULL,
@@ -59,6 +71,66 @@ export function createNativeReview({ db, native, github, organization, archiveDi
 		return github.installationToken();
 	});
 	const history = historyStore(db, archiveDir, historySource);
+	type RepositoryState = { current?: CurrentEvidence; unavailable: boolean };
+	const failedReads = new Map<number, number>();
+
+	function repositoryState(repoId: number): RepositoryState {
+		const current = history.cached(repoId);
+		const sampled = current ? Date.parse(current.at) : 0;
+		const failed = failedReads.get(repoId);
+		if (failed !== undefined && sampled > failed) failedReads.delete(repoId);
+		return { current, unavailable: !current?.courseworkMetrics || Date.now() - sampled >= evidenceTtl || failedReads.has(repoId) };
+	}
+
+	async function readRepository(a: NativeAcceptance, force: boolean): Promise<RepositoryState> {
+		if (!a.repoId) return { unavailable: false };
+		const previous = repositoryState(a.repoId);
+		const failure = failedReads.get(a.repoId);
+		if (!force && !previous.unavailable) return previous;
+		if (!force && failure !== undefined && Date.now() - failure < evidenceTtl) return previous;
+		try {
+			const current = await history.current(a, true);
+			failedReads.delete(a.repoId);
+			return { current, unavailable: false };
+		} catch {
+			failedReads.set(a.repoId, Date.now());
+			return repositoryState(a.repoId);
+		}
+	}
+
+	function fetchedAt(states: RepositoryState[]) {
+		return states.flatMap(state => state.current ? [state.current.at] : []).sort()[0] ?? null;
+	}
+
+	async function repositoryStates(acceptances: NativeAcceptance[], fetch: boolean, force: boolean) {
+		const states = new Map<number, RepositoryState>();
+		const withRepository = acceptances.filter(a => a.repoId !== null);
+		for (let i = 0; i < withRepository.length; i += 4) {
+			await Promise.all(withRepository.slice(i, i + 4).map(async (a) => {
+				const id = a.repoId!;
+				states.set(id, fetch ? await readRepository(a, force) : repositoryState(id));
+			}));
+		}
+		return states;
+	}
+
+	async function assignmentProgress(assignments: NativeAssignment[], fetch: boolean, force = false) {
+		const byAssignment = assignments.map(item => native.acceptances(item.id).filter(a => a.repoId !== null));
+		const allStates = await repositoryStates(byAssignment.flat(), fetch, force);
+		return new Map(assignments.map((assignment, index): [number, AssignmentProgress] => {
+			const acceptances = byAssignment[index];
+			const states = acceptances.map(a => allStates.get(a.repoId!)!);
+			return [assignment.id, {
+				accepted: acceptances.length,
+				inProgress: states.filter(state => state.current?.studentCoursework).length,
+				fetchedAt: fetchedAt(states),
+				unavailable: states.some((state, i) => state.unavailable
+					|| state.current?.studentCoursework == null
+					|| (!state.current.studentCoursework && history.hasUnmatchedStudentPush(acceptances[i].repoId!, acceptances[i].accountId))),
+			}];
+		}));
+	}
+
 	function accepted(id: number) {
 		const row = db.prepare('SELECT assignment_id AS aid,roster_id AS rid FROM native_acceptances WHERE repo_id=?').get(id);
 		return row && native.acceptance(Number(row.aid),Number(row.rid));
@@ -92,22 +164,20 @@ export function createNativeReview({ db, native, github, organization, archiveDi
 		} catch { return { reason: deadlineLabels.unknown }; }
 	}
 
-	function extensionDialog(entry: Pick<RosterEntry, 'id' | 'displayName'>, base: string, value: string | null, csrf: string) {
-		const id = 'deadline-' + entry.id;
-		return `<dialog class="panel assignment-dialog" id="${id}" aria-labelledby="${id}-title">
-			<h2 id="${id}-title">Individual deadline for ${h(entry.displayName)}</h2>
-			<form class="stack" method="post" action="${base}/extensions/${entry.id}">${csrfInput(csrf)}
+	function extensionFields(student: number, base: string, value: string | null, csrf: string) {
+		return `<details class="form-disclosure">
+			<summary>${value ? 'Edit deadline' : 'Set individual deadline'}</summary>
+			<form class="stack detail-body" method="post" action="${base}/extensions/${student}">${csrfInput(csrf)}
 				${deadlineFields(value, true)}
 				<div class="row-actions">
 					<button>Save individual deadline</button>
-					<button type="button" class="secondary" commandfor="${id}" command="close">Cancel</button>
+					${value ? '<button class="secondary" name="clear" value="1" formnovalidate>Use assignment deadline</button>' : ''}
 				</div>
-				${value ? '<button class="secondary" name="clear" value="1" formnovalidate>Use assignment deadline</button>' : ''}
 			</form>
-		</dialog>`;
+		</details>`;
 	}
 
-	async function reviewRow(entry: Pick<RosterEntry,'id'|'displayName'|'account'>, a: NativeAcceptance | undefined, assn: NativeAssignment, base: string, csrf: string) {
+	async function reviewRow(entry: Pick<RosterEntry,'id'|'displayName'|'account'>, a: NativeAcceptance | undefined, assn: NativeAssignment, base: string, csrf: string, state: RepositoryState | undefined) {
 		let invitationError: string | undefined;
 		if (a?.status === 'pending' && entry.account?.id === a.accountId) {
 			try {
@@ -129,6 +199,7 @@ export function createNativeReview({ db, native, github, organization, archiveDi
 		else if (a && individual) { summary = 'Extension granted'; tone = 'success'; }
 		else if (a?.status === 'ready') { summary = invitationReady; tone = 'success'; }
 		let metrics = '';
+		let latestCommit = '';
 		const lacksRepository = !a?.repoId || (a.repoCreatedAt && cutoff && a.repoCreatedAt > cutoff);
 		const provisioning = a?.error ? `<dt>Provisioning</dt><dd>${h(a.error)}</dd>` : '';
 		const pending = cutoff && Date.parse(cutoff) > Date.now();
@@ -139,13 +210,8 @@ export function createNativeReview({ db, native, github, organization, archiveDi
 		const repoId = a?.repoId;
 		if (a && repoId) {
 			try {
-				let stale = false;
-				const current = await history.current(a).catch((error) => {
-					const cached = history.cached(repoId);
-					if (!cached) throw error;
-					stale = true;
-					return cached;
-				});
+				const current = state?.current;
+				if (!current) throw new Error('Repository evidence unavailable');
 				const version = await history.deadline(a,cutoff,current);
 				const repoUrl = base + '/repository/' + repoId;
 				const late = current.events.filter(e => cutoff && e.pushedAt > cutoff).reverse();
@@ -156,18 +222,20 @@ export function createNativeReview({ db, native, github, organization, archiveDi
 					summary = 'Student pushed after deadline';
 					tone = 'warning';
 				}
+				const commitAt = current.committedAt;
+				if (commitAt) latestCommit = `<small>Latest commit · <time datetime="${h(commitAt)}" title="${h(formatDeadline(commitAt))}">${h(relativeCommitTime(commitAt))}</time></small>`;
 				metrics = `${current.count} ${current.count === 1 ? 'commit' : 'commits'}<small>${current.branches} ${current.branches === 1 ? 'branch' : 'branches'}</small>`;
 				content = `${versionFields(current,version,base + '/snapshot/' + repoId)}
 					<dt>Repository</dt><dd><a href="${h(repoUrl)}">Open repository</a> · <a href="${base}/branches/${repoId}">View branches</a></dd>
-					${stale ? '<dt>Evidence</dt><dd>GitHub unavailable. Showing the last recorded repository state.</dd>' : ''}
-					<dt>Latest commit on ${h(current.branch)}</dt><dd>${current.committedAt ? `<time datetime="${h(current.committedAt)}">${h(formatDeadline(current.committedAt))}</time>` : 'No coursework commit'}${cutoff && current.committedAt && Date.parse(current.committedAt) > Date.parse(cutoff) ? ' · Dated after deadline' : ''}</dd>
+					${state?.unavailable ? '<dt>Evidence</dt><dd>GitHub unavailable. Showing the last recorded repository state.</dd>' : ''}
+					<dt>Latest coursework commit on ${h(current.branch)}</dt><dd>${current.committedAt ? `<time datetime="${h(current.committedAt)}">${h(formatDeadline(current.committedAt))}</time>` : 'No coursework commit'}${cutoff && current.committedAt && Date.parse(current.committedAt) > Date.parse(cutoff) ? ' · Dated after deadline' : ''}</dd>
 					<dt>Latest push</dt><dd>${latest ? pushText(latest) : 'No recorded push'}</dd>
 					${activityPending ? '<dt>Push evidence</dt><dd>Some GitHub push activity is still unverified.</dd>' : ''}
 					${late.length ? `<dt>After-deadline activity</dt><dd><ul>${late.map(e => `<li>${pushText(e)}</li>`).join('')}</ul></dd>` : ''}
 					${provisioning}`;
 			} catch {
 				if (!a.error && !studentLate) { summary = 'Repository evidence unavailable'; tone = 'warning'; }
-				content = provisioning + '<dt>Repository evidence</dt><dd>Could not load repository evidence. Reload to retry.</dd>' + cutoffStatus;
+				content = provisioning + '<dt>Repository evidence</dt><dd>Could not load repository evidence. Select Refresh to retry.</dd>' + cutoffStatus;
 			}
 		}
 		const owner = a ? '@' + a.username : entry.account ? '@' + entry.account.username : 'Unlinked';
@@ -181,29 +249,29 @@ export function createNativeReview({ db, native, github, organization, archiveDi
 			? ` data-review-access data-review-ready="${individual ? 'Extension granted' : invitationReady}"` : '';
 		const name = h(entry.displayName);
 		const workId = 'work-' + entry.id;
-		const work = (content || a) ? `<dialog class="panel assignment-dialog work-dialog" id="${workId}" aria-labelledby="${workId}-title">
-			<h2 id="${workId}-title">Student work for ${name}</h2>
+		const work = `<dialog class="panel assignment-dialog work-dialog" id="${workId}" aria-labelledby="${workId}-title">
+			<h2 id="${workId}-title">Details for ${name}</h2>
 			<dl>${content}
 				${access ? `<dt>Repository access</dt><dd${accessMarker}>${access}${invitationError ? '. ' + h(invitationError) : ''}</dd>` : ''}
-				${cutoff ? `<dt>${individual ? 'Individual deadline' : 'Assignment deadline'}</dt><dd>${h(formatDeadline(cutoff))}</dd>` : ''}
+				<dt>${individual ? 'Individual deadline' : 'Assignment deadline'}</dt><dd>${cutoff ? h(formatDeadline(cutoff)) : 'None'}</dd>
 				${a ? `<dt>Started</dt><dd>${h(formatDeadline(a.startedAt))}${studentLate ? ' · After deadline' : ''}</dd>` : ''}
 				${mismatch ? '<dt>Account link</dt><dd>The original repository owner differs from the current roster link. Reconcile repository access in GitHub.</dd>' : ''}
 			</dl>
+			${extensionFields(entry.id,base,individual,csrf)}
 			<button class="secondary" type="button" commandfor="${workId}" command="close">Close</button>
-		</dialog>` : '';
-		const deadlineAction = individual ? 'Edit deadline' : 'Set deadline';
+		</dialog>`;
 		return `<li class="review-row" data-review-entry="${entry.id}"${watchInvitation ? ' data-invitation-pending' : ''}>
 			<div class="review-identity"><strong>${name}</strong><small>${h(owner)}</small></div>
 			<div class="review-state"><span class="status" data-tone="${tone}"${summaryMarker}>${summary}</span>
 				${access && access !== summary ? `<small${accessMarker}>${access}</small>` : ''}
 				${metrics ? `<div class="review-metrics">${metrics}</div>` : ''}
+				${latestCommit}
 				${individual ? `<small>Individual deadline · ${h(formatDeadline(individual))}</small>` : ''}
 			</div>
 			<div class="row-actions">
-				${work ? `<button class="secondary" type="button" commandfor="${workId}" command="show-modal" aria-label="View work for ${name}">View work</button>` : ''}
-				<button class="coursework-edit" type="button" commandfor="deadline-${entry.id}" command="show-modal" aria-label="${deadlineAction} for ${name}">${deadlineAction}</button>
+				<button class="secondary" type="button" commandfor="${workId}" command="show-modal" aria-label="Details for ${name}">Details</button>
 			</div>
-			${work}${extensionDialog(entry,base,individual,csrf)}
+			${work}
 		</li>`;
 	}
 
@@ -280,10 +348,43 @@ export function createNativeReview({ db, native, github, organization, archiveDi
 		const students: Pick<RosterEntry,'id'|'displayName'|'account'>[] = [...entries];
 		for (const old of started) if (!students.some(e => e.id === old.rosterId))
 			students.push({ id: old.rosterId, displayName: 'Removed roster entry', account: null });
+		const states = await repositoryStates(started, true, url.searchParams.get('refresh') === '1');
+		const byStudent = new Map(started.map(acceptance => [acceptance.rosterId, acceptance]));
 		const rows: string[] = [];
-		for (let i = 0; i < students.length; i += 4) rows.push(...await Promise.all(students.slice(i,i+4).map(e => reviewRow(e,started.find(s => s.rosterId === e.id),a,base,workspace.csrf))));
-		const body = `<p class="review-context">${a.deadline ? 'Deadline ' + h(formatDeadline(a.deadline)) : 'No assignment deadline'}</p>
-			<section class="panel"><div class="section-heading"><h2>Student work</h2><span class="list-total">${students.length} ${students.length === 1 ? 'student' : 'students'}</span></div>${rows.length ? `<ul class="review-list" data-invitation-status="${base}/invitation-status.json">${rows.join('')}</ul><script type="module" src="/teacher-review.js"></script>` : '<p>No students on the class roster.</p>'}</section>`;
+		for (let i = 0; i < students.length; i += 4) rows.push(...await Promise.all(students.slice(i,i+4).map(entry => {
+			const acceptance = byStudent.get(entry.id);
+			return reviewRow(entry,acceptance,a,base,workspace.csrf,acceptance?.repoId ? states.get(acceptance.repoId) : undefined);
+		})));
+		const data = [...states.values()];
+		const body = `<section class="panel assignment-metadata" aria-label="Assignment settings">
+			<dl class="coursework-facts">
+				<div><dt>Deadline</dt><dd>${a.deadline ? `<time datetime="${h(a.deadline)}">${h(formatDeadline(a.deadline))}</time>` : 'None'}</dd></div>
+				<div><dt>Starter</dt><dd>${a.template ? h(a.template) : 'Empty repository'}</dd></div>
+				${a.lockedAt ? `<div><dt>Starter locked</dt><dd><time datetime="${h(a.lockedAt)}">${h(formatDeadline(a.lockedAt))}</time>${a.sourceSha ? ' · <code>' + h(a.sourceSha) + '</code>' : ''}</dd></div>` : ''}
+			</dl>
+			<div class="row-actions">
+				<a class="button secondary" data-copy-assignment-invite href="${h(native.invitePath(id))}">Copy invite link</a>
+				<span class="visually-hidden" data-assignment-invite-status role="status"></span>
+				<button class="secondary" type="button" commandfor="edit-native-${id}" command="show-modal">Edit</button>
+			</div>
+			<dialog class="panel assignment-dialog" data-assignment-invite-copy aria-labelledby="assignment-invite-copy-title">
+				<h2 id="assignment-invite-copy-title">Copy invite link</h2>
+				<form class="stack" method="dialog">
+					<label>Invite link<input type="url" readonly autofocus aria-describedby="assignment-invite-copy-help"></label>
+					<p id="assignment-invite-copy-help" class="muted">Copy the selected link using your keyboard or the context menu.</p>
+					<div class="row-actions"><button class="secondary">Close</button></div>
+				</form>
+			</dialog>
+			${assignmentForm(`/teacher/classes/${classId}/native`,workspace.csrf,classSlug(classId),organization,a)}
+			<script src="/assignment-invite.js" defer></script>
+		</section>
+		<section class="panel"><div class="section-heading"><h2>Student work</h2><span class="list-total">${students.length} ${students.length === 1 ? 'student' : 'students'}</span></div>
+			${rows.length ? `<ul class="review-list" data-invitation-status="${base}/invitation-status.json">${rows.join('')}</ul><script type="module" src="/teacher-review.js"></script>` : '<p>No students on the class roster.</p>'}
+			<div class="coursework-data">
+				<p class="muted">${courseworkDataStatus(fetchedAt(data),data.some(state => state.unavailable))}</p>
+				<form action="${base}" method="get"><button class="secondary" name="refresh" value="1">Refresh</button></form>
+			</div>
+		</section>`;
 		page(res,200,a.title,body,{ ...workspace, back: `<a class="back-link" href="/teacher/classes/${classId}?tab=assignments">Class assignments</a>` });
 		return true;
 	}
@@ -392,7 +493,7 @@ export function createNativeReview({ db, native, github, organization, archiveDi
 	}
 
 	return {
-		deadline, handleTeacher, handleWebhook, individualDeadline: extension,
+		deadline, handleTeacher, handleWebhook, assignmentProgress, individualDeadline: extension,
 		repositoryUrl,
 		async bundle(id: number, repoId: number, sha: string, output: string) {
 			const resolved = await deadline(id,repoId);

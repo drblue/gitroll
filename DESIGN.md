@@ -103,7 +103,7 @@ components:
 # Git Rolling design system
 
 <!-- impeccable:design-map -->
-The student's roster name leads each row. Keep the GitHub account secondary, write out each status beside its dot and group student-specific actions with their row. Open work details and individual deadlines in separate dialogs named for the student. Teacher and student views follow the device’s light or dark appearance.
+The student's roster name leads each row. Keep the GitHub account secondary, write out each status beside its dot and group student-specific actions with their row. Show the clone folder in the roster row. On an assignment, open one Details dialog for the student’s work and individual deadline. Allow dismissal by clicking the backdrop, pressing Escape or cancelling. Confirm only when field values differ from their saved values. Teacher and student views follow the device’s light or dark appearance.
 
 [Full design system](.impeccable/design-full.md) · [Interactive assignment review example](docs/assignment-review-preview.html)
 

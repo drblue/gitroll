@@ -44,7 +44,31 @@ for (const form of document.querySelectorAll('[data-native-assignment]')) {
 }
 
 for (const dialog of document.querySelectorAll('dialog')) {
+	const forms = [...dialog.querySelectorAll('form')];
+	const values = () => JSON.stringify(forms.map((form) => [...new FormData(form)]));
+	const original = values();
+	const canClose = () => values() === original || window.confirm('Unsaved changes, close anyway?');
+
+	function onBackdrop(event) {
+		if (event.target !== dialog) return false;
+		const { left, right, top, bottom } = dialog.getBoundingClientRect();
+		return event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom;
+	}
+
+	let pressedBackdrop = false;
+	dialog.addEventListener('pointerdown', (event) => { pressedBackdrop = onBackdrop(event); });
+	dialog.addEventListener('click', (event) => {
+		if (pressedBackdrop && onBackdrop(event)) {
+			if (canClose()) dialog.close();
+		} else if (event.target.closest('[command="close"]') && !canClose()) {
+			event.preventDefault();
+		}
+		pressedBackdrop = false;
+	});
+	dialog.addEventListener('cancel', (event) => {
+		if (!canClose()) event.preventDefault();
+	});
 	dialog.addEventListener('close', () => {
-		for (const form of dialog.querySelectorAll('form')) form.reset();
+		for (const form of forms) form.reset();
 	});
 }

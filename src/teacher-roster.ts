@@ -69,19 +69,19 @@ export function teacherRoster(
 			<label>Given names<input name="givenNames" required maxlength="120"></label>
 			<label>Family names<input name="familyNames" required maxlength="120"></label>
 			<label>Display name (optional)<input name="displayName" maxlength="120"></label>
-			<div class="row-actions"><button>Add name</button><button class="secondary" name="preview" value="1" formtarget="_blank">Preview folder</button></div>
+			<div class="row-actions"><button>Add name</button></div>
 		</form></details>
 		<details class="form-disclosure"><summary>Import names</summary>
 		<form class="stack detail-body" method="post" action="${h(rosterPath)}/import" enctype="multipart/form-data">
 			${csrfInput(csrf)}
 			<p>Use a header row: <code>Given names,Family names</code>. Older files with <code>Name,Display name</code> can be imported and split here later.</p>
 			<label>CSV file<input name="file" type="file" accept=".csv,text/csv" required></label>
-			<div class="row-actions"><button>Import CSV</button><button class="secondary" name="preview" value="1" formtarget="_blank">Preview folders</button></div>
+			<div class="row-actions"><button>Import CSV</button></div>
 		</form></details>
 		</div>
 		</div>
 		${entries.length ? `
-		<div class="roster-columns" aria-hidden="true"><span>Student</span><span>GitHub account</span><span>Registration</span></div>
+		<div class="roster-columns" aria-hidden="true"><span>Student</span><span>GitHub account</span><span>Registration</span><span>Clone folder</span></div>
 		<div class="roster-list row-list">${entries.map((item) => {
 			const revoked = !!item.account && accountLinks.isRevoked(item.account);
 			const active = item.account ? accountLinks.activeAccounts?.has(item.account.id) : undefined;
@@ -91,6 +91,7 @@ export function teacherRoster(
 				<span class="row-name">${h(item.displayName)}</span>
 				<span class="account-name">${item.account ? `@${h(item.account.username)}` : '<span class="unlinked">Unlinked</span>'}</span>
 				<span class="status" data-tone="${tone}">${rosterLabel(item, revoked, active)}</span>
+				<span class="clone-folder"><span class="folder-caption">Clone folder </span><code>${h(folders.get(item.id) ?? 'Needs a name split or a unique override')}</code></span>
 			</summary>
 			<div class="detail-body">
 			${item.account && !revoked && !active ? `<form class="row-actions" method="post" action="${h(rosterPath)}/${item.id}/retry">
@@ -103,10 +104,9 @@ export function teacherRoster(
 				${item.givenNames === null ? `<p>Original roster name: <strong>${h(item.name)}</strong>. Review the name split before cloning.</p>` : ''}
 				<label>Given names<input name="givenNames" required maxlength="120" value="${h(item.givenNames ?? '')}"></label>
 				<label>Family names<input name="familyNames" required maxlength="120" value="${h(item.familyNames ?? '')}"></label>
-				<p>Clone folder: <strong>${h(folders.get(item.id) ?? 'Needs a name split or a unique override')}</strong></p>
 				<label>Folder override (optional)<input name="folderOverride" maxlength="200" value="${h(item.folderOverride ?? '')}"></label>
 				<label>Display name<input name="displayName" maxlength="120" value="${h(item.displayName)}"></label>
-				<div class="row-actions"><button>Save name</button><button class="secondary" name="preview" value="1" formtarget="_blank">Preview folder</button></div>
+				<div class="row-actions"><button>Save name</button></div>
 			</form>
 			<div class="account-actions">
 			${started.has(item.id) ? `<p>Changing this account link requires checking access to existing work on GitHub. Review ${started.get(item.id)!.map((a) => `<a href="${h(a.path)}">${h(a.title)}</a>`).join(', ')}.</p>` : ''}

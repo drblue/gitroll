@@ -145,8 +145,8 @@ Panel corners are softer than button and field corners. Status labels have compa
 - **Buttons and fields.** Give controls a minimum height of 2.75rem. Use a solid accent for the primary action and an outlined surface for secondary actions. Keyboard focus gets a two-pixel outline with a three-pixel offset. Buttons shift down one pixel when pressed.
 - **Section navigation.** Pair icon and label in the desktop rail. Its current section has an accent label on a tinted fill. The compact strip uses text and an accent underline.
 - **Roster rows.** Align the name, GitHub account, registration state and chevron with their column headers. Each row opens in place to reveal its account details and available actions.
-- **Class assignments.** Place New assignment in the section header. Give each assignment a titled row with its starter, deadline, review link and edit action. Name the assignment in the edit dialog. Keep the shareable student link under Registration.
-- **Student work.** Show the name, GitHub account, status and available actions in the row. Use separate named dialogs for reviewing evidence and setting a deadline. Keep editing forms out of disclosures within disclosures.
+- **Class assignments.** Place New assignment in the section header. List the assignment title, accepted repository count, number in progress, deadline and View link. On the assignment page show the starter, edit action and Copy invite link. Keep the class registration link under Registration.
+- **Student work.** Show the name, GitHub account, status and available actions in the row. Use one Details dialog per student for reviewing evidence and changing the deadline. Keep editing forms out of disclosures within disclosures.
 - **Student panels.** Use one heading and a short instruction. Keep the sign-in permissions note below the action, separated by a rule.
 
 ### Deadline comparison

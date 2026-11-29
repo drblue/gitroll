@@ -50,7 +50,7 @@ async function fixture(t: TestContext) {
 	}
 
 	const events: PushEvent[] = [];
-	const repo = { repoId: 1, repoCreatedAt: time(0), defaultBranch: 'main', starterSha: null };
+	const repo = { repoId: 1, repoCreatedAt: time(0), defaultBranch: 'main', starterSha: null as string | null, accountId: 1 };
 	const metadata = { name: 'class/test', remote, branch: 'main' };
 	const source = {
 		token: async () => '',
@@ -105,6 +105,39 @@ test('keeps the exact cutoff tip through a forced rewrite, default branch switch
 	const bundle = join(folder, 'deadline.bundle');
 	await history.archive(repo.repoId).bundle(onTime, bundle);
 	assert.match((await exec('git', ['bundle', 'list-heads', bundle])).stdout, new RegExp('^' + onTime));
+});
+
+test('progress confirms student pushes beyond the starter and excludes teacher work and unchanged branches', async (t) => {
+	const { repo, git, sample, activity, commit } = await fixture(t);
+	await commit('Template history');
+	const starter = await commit('Starter');
+	repo.starterSha = starter;
+	activity('main', null, starter, 1);
+	const feedback = await commit('Teacher feedback');
+	activity('main', starter, feedback, 2, 42);
+	await git('checkout', '-b', 'working');
+	activity('working', null, feedback, 3);
+	const teacherOnly = await sample(4);
+	assert.equal(teacherOnly.studentCoursework, false);
+	assert.equal(teacherOnly.count, 1);
+	const work = await commit('Student work on a side branch');
+	await git('checkout', 'main');
+	activity('working', feedback, work, 5);
+	const started = await sample(6);
+	assert.equal(started.studentCoursework, true);
+	assert.equal(started.count, 1);
+	assert.equal(started.sha, feedback);
+});
+
+test('an unavailable student push leaves progress unknown while known branch metrics are retained', async (t) => {
+	const { sample, activity, commit } = await fixture(t);
+	const feedback = await commit('Teacher feedback');
+	activity('main', null, feedback, 1, 42);
+	activity('working', null, 'a'.repeat(40), 2);
+	const observed = await sample(3);
+	assert.equal(observed.studentCoursework, null);
+	assert.equal(observed.count, 1);
+	assert.equal(observed.sha, feedback);
 });
 
 test('reports missing activity as unverified and accepts it when GitHub publishes the missing transition', async (t) => {
@@ -180,10 +213,12 @@ test('review distinguishes matching short prefixes and verified bundles survive 
 	activity('main', first, second, 5, 42);
 	await sample(6);
 	let offline = false;
+	let metadataReads = 0;
 	let nextRead = Promise.resolve();
 	const review = createNativeReview({
-		db, native, organization: 'class', roster: rosterStore(db), archiveDir: join(folder, 'archive'),
+		db, native, organization: 'class', roster: rosterStore(db), classSlug: () => 'course', archiveDir: join(folder, 'archive'),
 		source: { ...source, async metadata() {
+			metadataReads++;
 			await nextRead;
 			if (offline) throw new Error('GitHub unavailable');
 			return source.metadata();
@@ -197,8 +232,26 @@ test('review distinguishes matching short prefixes and verified bundles survive 
 	assert.match(html, new RegExp(`class="changed-revision"><code>${second.slice(0, 8)}</code>.*Changed since deadline`));
 	assert(html.indexOf('Open deadline version') < html.indexOf('Open repository'));
 	assert(html.indexOf('Open repository') < html.indexOf('Latest push'));
-	assert(html.indexOf('Latest push') < html.indexOf('Individual deadline'));
+	assert(html.indexOf('Latest push') < html.indexOf('Set individual deadline'));
 	assert.doesNotMatch(html, /Student pushed after deadline/);
+	assert.match(html, /Latest commit · <time datetime="[^"]+" title="[^"]+">/);
+	assert.match(html, />Details<\/button>/);
+	assert.doesNotMatch(html, /commandfor="deadline-/);
+	assert.match(html, /GitHub data fetched <time/);
+	assert.equal(metadataReads, 0);
+	const progress = await review.assignmentProgress(native.list(1), true);
+	assert.equal(progress.get(id)?.accepted, 1);
+	assert.equal(progress.get(id)?.inProgress, 1);
+	assert.equal(metadataReads, 0);
+	offline = true;
+	const stale = await review.assignmentProgress(native.list(1), true, true);
+	assert.equal(stale.get(id)?.unavailable, true);
+	assert.equal(stale.get(id)?.inProgress, 1);
+	assert.equal(metadataReads, 1);
+	await review.handleTeacher({ method: 'GET' } as IncomingMessage, result, new URL(teacherPath), { account: 'teacher', csrf: 'csrf' });
+	assert.match(html, /GitHub unavailable. Showing the last recorded repository state/);
+	assert.equal(metadataReads, 1);
+	offline = false;
 
 	const secret = 'test-secret';
 	const body = Buffer.from(JSON.stringify({

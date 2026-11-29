@@ -3,7 +3,7 @@ import { repositoryArchive, isCommitId } from './native-archive.ts';
 
 export type RepositoryEvidence = {
 	repoId: number | null; repoCreatedAt: string | null; defaultBranch: string | null;
-	starterSha: string | null;
+	starterSha: string | null; accountId?: number;
 };
 export type PushEvent = {
 	id: number; branch: string; before: string | null; after: string | null;
@@ -18,7 +18,7 @@ export type DeliveredPush = { branch: string; before: string | null; after: stri
 type Observation = { at: string; branch: string; sha: string | null };
 export type CurrentEvidence = {
 	at: string; branch: string; sha: string | null; repoName: string; branches: number;
-	count: number; committedAt: string | null; events: PushEvent[];
+	count: number; committedAt: string | null; courseworkMetrics?: 1; studentCoursework?: boolean | null; events: PushEvent[];
 };
 export type DeadlineEvidence = { state: 'verified' | 'starter'; sha: string; branch: string } |
 	{ state: 'pending' | 'none' | 'missing' | 'empty' | 'unknown' };
@@ -133,6 +133,10 @@ export function historyStore(db: DatabaseSync, dir: string, source: HistorySourc
 		AND NOT EXISTS(SELECT 1 FROM history_samples s WHERE s.repo=h.repo AND s.at>=h.received_at AND s.at<=?)
 		AND ${unmatchedTransition} LIMIT 1`);
 	const anyUnmatchedPush = db.prepare(`SELECT 1 FROM history_delivered_pushes h WHERE h.repo=? AND ${unmatchedTransition} LIMIT 1`);
+	const unmatchedStudentPush = db.prepare(`
+		SELECT 1 FROM history_delivered_pushes h
+		WHERE h.repo=? AND h.actor_id=? AND h.after_sha IS NOT NULL AND h.after_sha IS NOT h.before_sha AND ${unmatchedTransition}
+		LIMIT 1`);
 	const reads = new Map<number, Promise<CurrentEvidence>>();
 	function invalidateBranch(repo: number, from: string, until: string) { gap.run(repo, from, until); }
 	async function sync(a: RepositoryEvidence) {
@@ -164,6 +168,23 @@ export function historyStore(db: DatabaseSync, dir: string, source: HistorySourc
 		}
 		await archive.preserve(repo.remote, token, ids);
 		const metrics = sha ? await archive.metrics(sha,a.starterSha) : { count: 0, committedAt: null };
+		let studentCoursework = cached(id)?.studentCoursework === true;
+		let unknownCoursework = false;
+		const earlierHeads = new Map<string,string>();
+		for (const event of history) {
+			if (studentCoursework || event.pushedAt > at) break;
+			if (a.accountId && event.actorId === a.accountId && event.after && event.after !== event.before) {
+				// Exclude the starter and code already present on any previously observed branch.
+				const exclusions = [...new Set([a.starterSha, event.before, ...earlierHeads.values()].filter(isCommitId))];
+				try {
+					studentCoursework = await archive.addsCoursework(event.after, exclusions);
+				} catch {
+					unknownCoursework = true;
+				}
+				if (studentCoursework) break;
+			}
+			if (event.after) earlierHeads.set(event.branch, event.after);
+		}
 		const anchorBranch = previous?.branch ?? a.defaultBranch;
 		if (anchorBranch && anchorBranch !== branch) {
 			const from = previous?.at ?? a.repoCreatedAt ?? earliestObservation;
@@ -172,7 +193,7 @@ export function historyStore(db: DatabaseSync, dir: string, source: HistorySourc
 				.run(id,from,at,anchorBranch,branch);
 		}
 		db.prepare('INSERT OR REPLACE INTO history_samples VALUES (?,?,?,?)').run(id, at, branch, sha);
-		const sample = { at, branch, sha, repoName: repo.name, branches: heads.size, ...metrics };
+		const sample = { at, branch, sha, repoName: repo.name, branches: heads.size, courseworkMetrics: 1 as const, studentCoursework: !studentCoursework && unknownCoursework ? null : studentCoursework, ...metrics };
 		db.prepare('INSERT OR REPLACE INTO history_current VALUES (?,?)').run(id,JSON.stringify(sample));
 		return { ...sample, events: history };
 	}
@@ -253,6 +274,7 @@ export function historyStore(db: DatabaseSync, dir: string, source: HistorySourc
 	return {
 		current, cached, deadline,
 		hasUnmatchedPush(id: number) { return !!anyUnmatchedPush.get(id); },
+		hasUnmatchedStudentPush(id: number, accountId: number) { return !!unmatchedStudentPush.get(id,accountId); },
 		async retainDelivery(a: RepositoryEvidence, commits: string[]) {
 			if (!a.repoId || !commits.length) return true;
 			const repo = await source.metadata(a.repoId);

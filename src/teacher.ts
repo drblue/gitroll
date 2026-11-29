@@ -7,7 +7,8 @@ import type { rosterStore } from './roster.ts';
 import { accountLinkControls, linkAccountByUsername, resetAccountLink, updateAccountLink } from './teacher-account-links.ts';
 import { teacherRegistration, teacherRoster, updateRoster } from './teacher-roster.ts';
 import { nativeTeacherAssignments, type NativeAssignments } from './native-assignments.ts';
-import { parseDeadline } from './deadlines.ts';
+import { formatDeadline, parseDeadline } from './deadlines.ts';
+import type { NativeReview } from './native-review.ts';
 import { teacherAssignments } from './teacher-assignments.ts';
 import { csrfInput, escapeHtml as h, HttpError, page, positiveId, readForm, redirect } from './http.ts';
 
@@ -53,7 +54,7 @@ function assignmentUrl(form: URLSearchParams): string {
 export async function handleTeacher(
 	request: IncomingMessage, response: ServerResponse, url: URL,
 	accountName: string, csrf: string, store: ReturnType<typeof classStore>, github: GitHub, roster: ReturnType<typeof rosterStore>,
-	enrollment: ReturnType<typeof createEnrollment>, access: ReturnType<typeof createClassAccess>, organization: string, native: NativeAssignments,
+	enrollment: ReturnType<typeof createEnrollment>, access: ReturnType<typeof createClassAccess>, organization: string, native: NativeAssignments, review: NativeReview,
 ) {
 	const path = url.pathname;
 	const nativeMatch = /^\/teacher\/classes\/(\d+)\/native(?:\/(\d+))?$/.exec(path);
@@ -69,7 +70,7 @@ export async function handleTeacher(
 			template: form.get('template') || null,
 			deadline: parseDeadline(form.get('deadline') ?? '', form.get('offset') || undefined),
 		}, nativeMatch[2] ? positiveId(nativeMatch[2]) : undefined);
-		return redirect(response, `/teacher/classes/${classId}?tab=assignments`);
+		return redirect(response, nativeMatch[2] ? path : `/teacher/classes/${classId}?tab=assignments`);
 	}
 	const accessMatch = /^\/teacher\/classes\/(\d+)\/access\/(\d+)$/.exec(path);
 	if (request.method === 'POST' && accessMatch) {
@@ -134,6 +135,21 @@ export async function handleTeacher(
 		roster.updateRegistration(classId, action);
 		return redirect(response, `/teacher/classes/${classId}?tab=registration`);
 	}
+	const progressMatch = /^\/teacher\/classes\/(\d+)\/native\/progress\.json$/.exec(path);
+	if (request.method === 'GET' && progressMatch) {
+		const classId = positiveId(progressMatch[1]);
+		if (!store.find(classId)) throw new HttpError(404, 'Class not found.');
+		const progress = await review.assignmentProgress(native.list(classId), true, url.searchParams.get('refresh') === '1');
+		const states = [...progress.values()];
+		const oldest = states.flatMap(item => item.fetchedAt ? [item.fetchedAt] : []).sort()[0] ?? null;
+		response.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+		return response.end(JSON.stringify({
+			assignments: Object.fromEntries(progress),
+			fetchedAt: oldest,
+			fetchedLabel: oldest ? formatDeadline(oldest) : null,
+			unavailable: states.some(item => item.unavailable),
+		}));
+	}
 	const classMatch = /^\/teacher\/classes\/(\d+)(?:\/(assignments)(?:\/(\d+)(\/delete)?)?)?$/.exec(path);
 	const current = classMatch ? store.find(positiveId(classMatch[1])) : undefined;
 	if (classMatch && !current) throw new HttpError(404, 'Class not found.');
@@ -163,12 +179,13 @@ export async function handleTeacher(
 		const teacherPath = `/teacher/classes/${current.id}`;
 		const requestedTab = url.searchParams.get('tab');
 		const tab = requestedTab === 'assignments' || requestedTab === 'registration' ? requestedTab : 'roster';
-		const [teams, accountLinks] = await Promise.all([
+		const nativeAssignments = native.list(current.id);
+		const [teams, accountLinks, progress] = await Promise.all([
 			github.listTeams().catch(() => undefined),
 			accountLinkControls(teacherPath, csrf, github, roster, current, access),
+			review.assignmentProgress(nativeAssignments, tab === 'assignments', tab === 'assignments' && url.searchParams.get('refresh') === '1'),
 		]);
 		const assignments = store.assignments(current.id);
-		const nativeAssignments = native.list(current.id);
 		const started = new Map<number, { title: string; path: string }[]>();
 		for (const assignment of nativeAssignments) {
 			for (const acceptance of native.acceptances(assignment.id)) {
@@ -183,7 +200,7 @@ export async function handleTeacher(
 				${accountLinks.section}
 			</div>` },
 			{ id: 'assignments', icon: 'M6 3h9l4 4v14H6z M14 3v5h5 M9 12h7 M9 16h5', label: 'Assignments', count: assignments.length + nativeAssignments.length,
-				content: nativeTeacherAssignments(teacherPath + '/native', csrf, current.slug, organization, nativeAssignments)
+				content: nativeTeacherAssignments(teacherPath + '/native', csrf, current.slug, organization, nativeAssignments, progress, teacherPath)
 					+ (current.teamId !== null ? teacherAssignments(teacherPath + '/assignments', csrf, assignments) : '') },
 			{ id: 'registration', icon: 'M10 13a4 4 0 0 0 6 0l4-4a4 4 0 0 0-6-6l-2 2 M14 11a4 4 0 0 0-6 0l-4 4a4 4 0 0 0 6 6l2-2', label: 'Registration', content: `<div class="class-grid">
 				${teacherRegistration(teacherPath, csrf, current.id, roster.registration(current.id))}

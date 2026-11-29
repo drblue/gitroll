@@ -78,15 +78,16 @@ export function repositoryArchive(root: string, repoId: number) {
 		},
 		async metrics(sha: string, starter: string | null) {
 			if (!isCommitId(sha)) throw new Error('Invalid commit ID');
+			const revisions = starter && isCommitId(starter) ? [sha, '^' + starter] : [sha];
 			const [count, date] = await Promise.all([
-				git(['rev-list', '--count', sha]), git(['show', '-s', '--format=%cI', sha]),
+				git(['rev-list', '--count', ...revisions]), git(['show', '-s', '--format=%cI', sha]),
 			]);
-			let total = Number(count.trim());
-			if (starter && isCommitId(starter)) {
-				const ancestor = await git(['merge-base', sha, starter]).catch(() => '');
-				if (ancestor.trim() === starter) total--;
-			}
+			const total = Number(count.trim());
 			return { count: total, committedAt: total ? date.trim() : null };
+		},
+		async addsCoursework(sha: string, exclusions: string[]) {
+			if (!isCommitId(sha) || exclusions.some(commit => !isCommitId(commit))) throw new Error('Invalid commit ID');
+			return !!(await git(['rev-list', '--max-count=1', sha, ...exclusions.map(commit => '^' + commit)])).trim();
 		},
 		async bundle(sha: string, output: string) {
 			if (!isCommitId(sha)) throw new Error('Invalid commit ID');

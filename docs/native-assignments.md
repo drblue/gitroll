@@ -13,7 +13,7 @@ Implement the teacher and student views using the [Git Rolling design system](..
 - Support individual assignments in the teacher's GitHub organization. A teacher can create a class and run its native assignments without setting up Classroom 50 or a GitHub team.
 - Keep one shared registration link per class. The student signs in through the existing scope-free OAuth flow, chooses an available roster entry and confirms once. The account link applies to subsequent assignments. The link and name choice do not establish school-verified identity. Keep registration closure, link rotation and teacher correction available.
 - Use the organization installation to provision private repositories and grant the linked account write access. Students outside the organization can accept a repository invitation. The student can use this path without joining the organization, installing an app or authorizing access to personal repositories. Existing organization members can use the same assignment.
-- Teachers can add and edit a student manually and import a UTF-8 CSV. Both paths support separate **given names** and **family names**, including multiple words in either field, and the same folder-name preview. Preserve the original spelling for display. Teachers can review the split for existing records once per class. Preserve the roster identity, account link and existing display names during conversion.
+- Teachers can add and edit a student manually and import a UTF-8 CSV. Both paths support separate **given names** and **family names**, including multiple words in either field. Show the resulting clone folder in the class roster. Preserve the original spelling for display. Teachers can review the split for existing records once per class. Preserve the roster identity, account link and existing display names during conversion.
 
 ## Create an assignment
 
@@ -25,11 +25,15 @@ The teacher can edit the slug until the first acceptance and the title afterward
 
 ## Start an assignment
 
-**Start assignment** creates one private repository per student and assignment with the name `<class-slug>-<assignment-slug>-<github-login>`. Link it to the roster entry and GitHub repository ID. A second click reopens the same repository. Distinguish provisioning, pending repository invitation, ready and recoverable failure in the interface. A retry must resume safely after a partial success.
+Students open a short assignment invite link. A new student signs in and registers once for the class before continuing to that assignment. A returning student opens the assignment directly.
+
+**Accept assignment** creates one private repository per student and assignment with the name `<class-slug>-<assignment-slug>-<github-login>`. Link it to the roster entry and GitHub repository ID. A second click reopens the same repository. Distinguish provisioning, pending repository invitation, ready and recoverable failure in the interface. A retry must resume safely after a partial success. Show five steps, explain how to accept an invitation by email or on GitHub, and offer **Go to your repo** when access is ready.
 
 Starting after the deadline and pushing afterwards are allowed. Show the difference between a student who never started, one who started after the deadline, and one who started in time and pushed later. A teacher can see who has yet to start alongside the list of acceptances.
 
 ## Review work and deadlines
+
+The class lists each title, accepted repositories, students with coursework in progress and deadline. **Accepted assignments** counts students with a created repository. **In progress** counts students whose GitHub account pushed at least one new coursework commit on any branch. A teacher-only push or a branch pointing at the starter adds nothing to that count. Identify partial counts when push evidence is incomplete. Select the title or **View** for starter details, editing and the copyable invite link. Show the last fetch time on both views, reuse repository evidence for five minutes and provide a manual refresh. Show relative commit times with the absolute timestamp available on hover. **Details** includes the student’s effective deadline and its editor. The in-progress count includes students whose GitHub activity confirms a push that adds coursework history beyond the starter and previously observed branch tips. A teacher push alone does not change this count. Missing activity or an unavailable Git object can leave coursework unconfirmed. The detail view shows the coursework commit count and latest coursework commit on the default branch.
 
 | In the teacher's assignment view | Meaning |
 | --- | --- |

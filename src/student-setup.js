@@ -6,14 +6,16 @@ if (shouldPoll()) {
 	const phases = [...setup.querySelectorAll('[data-setup-step]')];
 	const panels = [...setup.querySelectorAll('[data-setup-state]')];
 	const announcement = setup.querySelector('.setup-announcement');
+	const progress = setup.querySelector('progress');
+	const progressLabel = setup.querySelector('[data-setup-progress-label]');
 	const connection = setup.querySelector('[data-setup-connection]');
 	const failure = setup.querySelector('[data-setup-error]');
 	const currentLabels = { working: 'In progress', pending: 'Action needed', failed: 'Paused' };
 	const messages = {
-		pending: 'Accept your GitHub invitation, then check access.',
-		ready: 'Your repository is ready to launch.',
+		pending: 'Check your email or open the GitHub invitation, then accept it on GitHub.',
+		ready: 'Your repository is ready.',
 		failed: 'Repository setup stopped. You can retry setup.',
-		idle: 'Start assignment to begin repository setup.',
+		idle: 'Accept assignment to begin repository setup.',
 	};
 	let timer;
 	let requesting = false;
@@ -34,10 +36,16 @@ if (shouldPoll()) {
 			phase.dataset.complete = String(complete);
 			if (current) phase.setAttribute('aria-current', 'step');
 			else phase.removeAttribute('aria-current');
-			phase.querySelector('.setup-step-status').textContent = complete ? 'Done' : current ? currentLabels[status] : '';
+			phase.querySelector('.setup-step-status').textContent = complete && number < phases.length ? 'Done' : current ? currentLabels[status] : '';
 		});
+		const currentStep = phases[step - 1];
+		const position = `Step ${step} of ${phases.length}`;
+		progress.parentElement.hidden = status === 'idle';
+		progress.value = step;
+		progress.setAttribute('aria-valuetext', position);
+		progressLabel.textContent = `${currentStep.dataset.progressPhrase} (${step}/${phases.length})`;
 		const message = status === 'working'
-			? `Step ${step} of 4. ${phases[step - 1].querySelector('p').textContent}`
+			? `${position}. ${currentStep.querySelector('.setup-step-name').textContent}`
 			: messages[status];
 		if (announcement.textContent !== message) announcement.textContent = message;
 		if (status === 'failed' && typeof error === 'string' && error) failure.textContent = error;

@@ -66,9 +66,15 @@ test('outside student claims once, starts a private assignment, and the teacher 
 	const home = await (await outside.request(studentPath)).text();
 	assert.match(home, /Quiz/);
 	assert.match(home, /Second/);
-	const start = home.match(/action="([^"]+\/native\/\d+\/start)"/)![1];
+	const setupPage = home.match(/href="([^"]+\/native\/1\/setup)"[^>]*>View assignment<\/a>/)![1];
+	assert.doesNotMatch(home, /\/native\/1\/start/);
+	const idle = await (await outside.request(setupPage)).text();
+	const start = idle.match(/action="([^"]+\/native\/1\/start)"/)![1];
+	assert.match(idle, /<button>Accept assignment<\/button>/);
+	assert.match(idle, /class="setup-progress" hidden/);
+	assert.match(idle, /Preparing an empty repository/);
+	assert.deepEqual([...idle.matchAll(/data-setup-step="(\d)" data-complete="false"/g)].map(([, step]) => Number(step)), [1, 2, 3, 4, 5]);
 	assert.equal((await outside.request(start, { csrf: 'incorrect' })).status, 403);
-	const setupPage = start.replace(/start$/, 'setup');
 	const state = async () => {
 		const response = await outside.request(setupPage + '.json');
 		assert.equal(response.status, 200);
@@ -90,7 +96,11 @@ test('outside student claims once, starts a private assignment, and the teacher 
 		assert.equal((await outside.request(start, { csrf: token })).headers.get('location'), setupPage);
 		await waitFor('working', 2);
 		const progress = await outside.request(setupPage);
-		assert.match(await progress.text(), /Repository setup/);
+		const html = await progress.text();
+		assert.match(html, /<progress value="2" max="5"/);
+		assert.match(html, /Reaching 88 mph \(2\/5\)/);
+		assert.match(html, /data-setup-step="1" data-complete="true"/);
+		assert.match(html, /data-setup-step="2" data-complete="false"[^>]*aria-current="step"/);
 		assert.equal(repositoryCreates, 1);
 		assert.equal((await app.browser().request(setupPage + '.json')).status, 401);
 		const signedOut = await app.browser().request(setupPage);
@@ -98,6 +108,12 @@ test('outside student claims once, starts a private assignment, and the teacher 
 		assert.match(await signedOut.text(), /Sign in with GitHub/);
 	} finally { gate.resolve(); }
 	await waitFor('pending', 4);
+	const pending = await (await outside.request(setupPage)).text();
+	assert.match(pending, /data-setup-state="pending">/);
+	assert.match(pending, /Setting the date to November 5, 1955 \(4\/5\)/);
+	assert.match(pending, /Check your email or open the invitation below/);
+	assert.match(pending, /class="button" href="[^"]+\/invitation"[^>]*>Open GitHub invitation<\/a>/);
+	assert.equal((await outside.request(studentPath + '/native/1/invitation')).headers.get('location'), 'https://github.com/' + repoName + '/invitations');
 	const repo = github.repos.get(repoName)!;
 	repo.private = false;
 	try {
@@ -117,8 +133,14 @@ test('outside student claims once, starts a private assignment, and the teacher 
 	assert.doesNotMatch(afterAcceptance, /Repository invitation pending/);
 	assert.equal(github.invitations.size, 0);
 	assert.equal(repositoryCreates, 1);
-	await waitFor('ready', 4);
-	assert.match(await (await outside.request(studentPath)).text(), />Launch</);
+	await waitFor('ready', 5);
+	assert.match(await (await outside.request(studentPath)).text(), /href="[^"]+\/native\/1\/setup"[^>]*>View assignment<\/a>/);
+	const ready = await (await outside.request(setupPage)).text();
+	assert.match(ready, /data-setup-state="ready">/);
+	assert.match(ready, /Your repository is ready\.<\/strong> Go to your repo to start working on GitHub\./);
+	assert.match(ready, /class="button" href="[^"]+\/repository">Go to your repo<\/a>/);
+	assert.match(ready, /Great Scott! \(5\/5\)/);
+	assert.equal([...ready.matchAll(/data-complete="true"/g)].length, 5);
 	assert.equal((await outside.request(studentPath + '/native/1/repository')).headers.get('location'), 'https://github.com/' + repoName);
 	const classmate = app.browser();
 	await classmate.signIn(22, link);
@@ -195,14 +217,14 @@ test('mixed classes gate legacy links on the team and native starts on the roste
 	const member = app.browser();
 	await member.signIn(10, link);
 	assert.match(await (await member.request('/classes/1')).text(), new RegExp(legacy));
-	assert.doesNotMatch(await (await member.request('/classes/1')).text(), /Start assignment/);
+	assert.doesNotMatch(await (await member.request('/classes/1')).text(), /View assignment/);
 	assert.match(await (await member.request(link)).text(), /Confirm your name/);
 	const outside = app.browser();
 	await outside.signIn(21, link);
 	const token = await outside.csrf(link);
 	assert.equal((await outside.request(link, { csrf: token, entryId: '1:1' })).status, 303);
 	const page = await (await outside.request('/classes/1')).text();
-	assert.match(page, /Start assignment/);
+	assert.match(page, /View assignment/);
 	assert.doesNotMatch(page, new RegExp(legacy));
 	assert.equal((await teacher.request(course + '/access/21', { csrf, teamId: '20', action: 'revoke' })).status, 303);
 	assert.equal((await outside.request('/classes/1/native/1/start', { csrf: token })).status, 403);

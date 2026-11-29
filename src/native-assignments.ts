@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { GitHubError, type Account, type NativeGitHub } from './github.ts';
 import { csrfInput, escapeHtml as h, HttpError } from './http.ts';
@@ -79,6 +79,10 @@ export function createNativeAssignments(db: DatabaseSync, github: NativeGitHub |
 			repo_name TEXT NOT NULL UNIQUE COLLATE NOCASE, repo_id INTEGER UNIQUE, marker TEXT NOT NULL,
 			repo_created_at TEXT, default_branch TEXT, starter_sha TEXT, status TEXT NOT NULL, error TEXT,
 			PRIMARY KEY(assignment_id, roster_id), UNIQUE(assignment_id, account_id)
+		) STRICT;
+		CREATE TABLE IF NOT EXISTS native_assignment_invites (
+			assignment_id INTEGER PRIMARY KEY REFERENCES native_assignments(id) ON DELETE CASCADE,
+			code TEXT NOT NULL UNIQUE CHECK (length(code) = 8)
 		) STRICT;
 		CREATE TABLE IF NOT EXISTS native_trials (
 			class_id INTEGER NOT NULL REFERENCES classes(id), slug TEXT NOT NULL COLLATE NOCASE,
@@ -200,6 +204,23 @@ export function createNativeAssignments(db: DatabaseSync, github: NativeGitHub |
 
 	return {
 		find,
+		invitePath(id: number) {
+			const select = db.prepare('SELECT code FROM native_assignment_invites WHERE assignment_id = ?');
+			const insert = db.prepare(`INSERT INTO native_assignment_invites (assignment_id, code) VALUES (?, ?)
+				ON CONFLICT DO NOTHING`);
+			for (let attempt = 0; attempt < 8; attempt++) {
+				const existing = select.get(id);
+				if (existing) return `/a/${existing.code}`;
+				const code = randomBytes(6).toString('base64url');
+				if (insert.run(id, code).changes) return `/a/${code}`;
+			}
+			throw new HttpError(503, 'Could not create the assignment invite link. Reload the page to try again.');
+		},
+		findInvite(code: string) {
+			return db.prepare(`SELECT a.id, a.class_id AS classId FROM native_assignment_invites AS i
+				JOIN native_assignments AS a ON a.id = i.assignment_id WHERE i.code = ?`)
+				.get(code) as { id: number; classId: number } | undefined;
+		},
 		list(classId: number) {
 			return db.prepare(`SELECT ${assignmentColumns} FROM native_assignments WHERE class_id=? ORDER BY id`)
 				.all(classId) as NativeAssignment[];
@@ -343,7 +364,7 @@ export function createNativeAssignments(db: DatabaseSync, github: NativeGitHub |
 
 export type NativeAssignments = ReturnType<typeof createNativeAssignments>;
 
-function assignmentForm(path: string, csrf: string, classSlug: string, organization: string, item?: NativeAssignment) {
+export function assignmentForm(path: string, csrf: string, classSlug: string, organization: string, item?: NativeAssignment) {
 	const id = item ? 'edit-native-' + item.id : 'new-native';
 	const locked = item?.lockedAt ? ' readonly' : '';
 	return `<dialog class="panel assignment-dialog" id="${id}" aria-labelledby="${id}-title">
@@ -365,37 +386,61 @@ function assignmentForm(path: string, csrf: string, classSlug: string, organizat
 	</dialog>`;
 }
 
-export function nativeTeacherAssignments(path: string, csrf: string, classSlug: string, organization: string, assignments: NativeAssignment[]) {
+export type AssignmentProgress = {
+	accepted: number;
+	inProgress: number;
+	fetchedAt: string | null;
+	unavailable: boolean;
+};
+
+export function courseworkDataStatus(fetchedAt: string | null, unavailable: boolean) {
+	return [
+		fetchedAt ? `GitHub data fetched <time datetime="${h(fetchedAt)}">${h(formatDeadline(fetchedAt))}</time>.` : 'No GitHub data fetched yet.',
+		unavailable ? 'Some GitHub data is unavailable or out of date.' : '',
+	].filter(Boolean).join(' ');
+}
+
+export function nativeTeacherAssignments(
+	path: string, csrf: string, classSlug: string, organization: string, assignments: NativeAssignment[],
+	progress: ReadonlyMap<number, AssignmentProgress>, base: string,
+) {
 	const rows = assignments.map((item) => {
 		const title = h(item.title);
-		return `<li class="coursework-row">
-			<div class="coursework-info">
-				<h3>${title}</h3>
-				<dl class="coursework-facts">
-					<div><dt>Starter</dt><dd>${item.template ? h(item.template) : 'Empty repository'}</dd></div>
-					<div><dt>Deadline</dt><dd>${item.deadline ? `<time datetime="${h(item.deadline)}">${h(formatDeadline(item.deadline))}</time>` : 'None'}</dd></div>
-					${item.lockedAt ? `<div><dt>Starter locked</dt><dd><time datetime="${h(item.lockedAt)}">${h(formatDeadline(item.lockedAt))}</time>${item.sourceSha ? ' · <code>' + h(item.sourceSha) + '</code>' : ''}</dd></div>` : ''}
-				</dl>
-			</div>
-			<div class="row-actions">
-				<a class="button secondary" href="${h(path)}/${item.id}" aria-label="Review student work for ${title}">Review student work</a>
-				<button class="coursework-edit" aria-label="Edit ${title}" type="button" commandfor="edit-native-${item.id}" command="show-modal">Edit</button>
-			</div>
-			${assignmentForm(path, csrf, classSlug, organization, item)}
-		</li>`;
+		const href = h(path) + '/' + item.id;
+		const summary = progress.get(item.id);
+		return `<tr role="row" data-assignment-progress="${item.id}">
+			<th scope="row" role="rowheader"><a href="${href}">${title}</a></th>
+			<td role="cell" data-label="Accepted assignments" data-accepted-assignments>${summary?.accepted ?? 0}</td>
+			<td role="cell" data-label="In progress" data-in-progress>${summary && !summary.unavailable ? summary.inProgress : summary?.fetchedAt ? summary.inProgress + ' known' : '—'}</td>
+			<td role="cell" data-label="Deadline">${item.deadline ? `<time datetime="${h(item.deadline)}">${h(formatDeadline(item.deadline))}</time>` : 'None'}</td>
+			<td role="cell" class="assignment-table-action"><a class="button secondary" href="${href}" aria-label="View ${title}">View</a></td>
+		</tr>`;
 	});
-	return `<section aria-labelledby="coursework-title" class="coursework-section">
+	const states = [...progress.values()];
+	const oldest = states.flatMap(item => item.fetchedAt ? [item.fetchedAt] : []).sort()[0] ?? null;
+	const status = courseworkDataStatus(oldest, states.some(item => item.unavailable));
+	return `<section aria-labelledby="coursework-title" class="coursework-section" data-coursework-endpoint="${h(path)}/progress.json">
 		<div class="section-heading">
 			<h2 id="coursework-title">Assignments</h2>
 			<button type="button" commandfor="new-native" command="show-modal">New assignment</button>
 		</div>
-		${rows.length ? `<ul class="coursework-list">${rows.join('')}</ul>` : '<p class="panel muted">No assignments yet.</p>'}
+		${rows.length ? `<div class="panel assignment-overview"><table class="assignment-table" role="table">
+			<thead role="rowgroup"><tr role="row"><th scope="col">Title</th><th scope="col">Accepted assignments</th><th scope="col">In progress</th><th scope="col">Deadline</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+			<tbody role="rowgroup">${rows.join('')}</tbody>
+		</table>
+		<div class="coursework-data">
+			<p class="muted" data-coursework-status role="status">${status}</p>
+			<form action="${h(base)}" method="get" data-coursework-refresh>
+				<input type="hidden" name="tab" value="assignments"><input type="hidden" name="refresh" value="1">
+				<button class="secondary">Refresh</button>
+			</form>
+		</div></div>` : '<p class="panel muted">No assignments yet.</p>'}
 		${assignmentForm(path, csrf, classSlug, organization)}
 	</section>`;
 }
 
 export function nativeStudentAssignments(
-	classId: number, csrf: string, assignments: NativeAssignment[], acceptances: NativeAcceptance[],
+	classId: number, assignments: NativeAssignment[], acceptances: NativeAcceptance[],
 	activeSetupIds: ReadonlySet<number> = new Set(),
 ) {
 	if (!assignments.length) return '';
@@ -405,15 +450,12 @@ export function nativeStudentAssignments(
 		const active = activeSetupIds.has(item.id);
 		const status = active ? 'Repository setup is in progress.' : saved?.status === 'failed'
 			? 'Repository setup stopped.' : saved?.status === 'pending' ? 'GitHub invitation pending.' : '';
-		const action = !active && saved?.status === 'ready' && saved.repoId
-			? `<a class="button" href="${path}/repository" aria-label="Launch ${h(item.title)}">Launch</a>`
-			: active || saved
-				? `<a class="button" href="${path}/setup">${active ? 'View setup progress' : saved?.status === 'pending' ? 'Continue setup' : 'Resume setup'}</a>`
-				: `<form method="post" action="${path}/start">${csrfInput(csrf)}<button>Start assignment</button></form>`;
+		const action = active ? 'View setup progress' : saved?.status === 'pending' ? 'Continue setup'
+			: saved?.status === 'failed' || saved?.status === 'provisioning' ? 'Resume setup' : 'View assignment';
 		return `<li><strong class="row-name">${h(item.title)}</strong>
 			${item.deadline ? `<p class="muted">Deadline <time datetime="${h(item.deadline)}">${h(formatDeadline(item.deadline))}</time></p>` : ''}
 			${status ? `<p class="muted">${status}</p>` : ''}
-			${action}
+			<a class="button" href="${path}/setup" aria-label="${action} for ${h(item.title)}">${action}</a>
 		</li>`;
 	});
 	return `<section class="panel student-panel"><h2>Class assignments</h2><ul class="assignment-list">${rows.join('')}</ul></section>`;

@@ -1,3 +1,48 @@
+const coursework = document.querySelector('[data-coursework-endpoint]');
+const refresh = coursework?.querySelector('[data-coursework-refresh]');
+const courseworkStatus = coursework?.querySelector('[data-coursework-status]');
+let courseworkRequest;
+
+async function loadCoursework(force = false) {
+	if (courseworkRequest || !refresh || !courseworkStatus) return;
+	const button = refresh.querySelector('button');
+	const url = new URL(coursework.dataset.courseworkEndpoint, location.href);
+	if (force) url.searchParams.set('refresh', '1');
+	button.disabled = true;
+	courseworkRequest = fetch(url, { signal: AbortSignal.timeout(120_000) });
+	try {
+		const response = await courseworkRequest;
+		if (!response.ok) throw new Error('Coursework status unavailable');
+		const data = await response.json();
+		for (const row of coursework.querySelectorAll('[data-assignment-progress]')) {
+			const item = data.assignments[row.dataset.assignmentProgress];
+			if (!item) continue;
+			row.querySelector('[data-accepted-assignments]').textContent = item.accepted;
+			row.querySelector('[data-in-progress]').textContent = item.unavailable ? (item.fetchedAt ? item.inProgress + ' known' : '—') : item.inProgress;
+		}
+		courseworkStatus.replaceChildren();
+		if (data.fetchedAt && data.fetchedLabel) {
+			const time = document.createElement('time');
+			time.dateTime = data.fetchedAt;
+			time.textContent = data.fetchedLabel;
+			courseworkStatus.append('GitHub data fetched ', time, '.');
+		} else {
+			courseworkStatus.append('No GitHub data fetched yet.');
+		}
+		if (data.unavailable) courseworkStatus.append(' Some GitHub data is unavailable or out of date.');
+	} catch {
+		courseworkStatus.textContent = 'Could not update GitHub data. Select Refresh to retry.';
+	} finally {
+		button.disabled = false;
+		courseworkRequest = undefined;
+	}
+}
+
+refresh?.addEventListener('submit', (event) => {
+	event.preventDefault();
+	void loadCoursework(true);
+});
+
 const navigation = document.querySelector('[data-class-tabs]');
 const tabs = [...navigation.querySelectorAll('a[data-tab]')].map((link) => ({
 	link,
@@ -20,7 +65,7 @@ for (const { link, panel } of tabs) {
 	panel.tabIndex = 0;
 }
 
-function select(active) {
+function select(active, updateCoursework = true) {
 	for (const tab of tabs) {
 		const selected = tab === active;
 		tab.link.setAttribute('aria-selected', String(selected));
@@ -28,11 +73,12 @@ function select(active) {
 		tab.link.tabIndex = selected ? 0 : -1;
 		tab.panel.hidden = !selected;
 	}
+	if (updateCoursework && active.link.dataset.tab === 'assignments') void loadCoursework();
 }
 
-function selectFromLocation() {
+function selectFromLocation(updateCoursework) {
 	const name = new URLSearchParams(location.search).get('tab');
-	select(tabs.find(({ link }) => link.dataset.tab === name) ?? tabs[0]);
+	select(tabs.find(({ link }) => link.dataset.tab === name) ?? tabs[0], updateCoursework);
 }
 
 function activate(tab) {
@@ -63,7 +109,7 @@ for (const [index, tab] of tabs.entries()) {
 }
 
 window.addEventListener('popstate', selectFromLocation);
-selectFromLocation();
+selectFromLocation(false);
 
 const filter = document.querySelector('[data-roster-filter]');
 if (filter) {

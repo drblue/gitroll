@@ -24,8 +24,7 @@
 						<div class="review-metrics">7 commits<small>2 branches</small></div>
 					</div>
 					<div class="row-actions">
-						<button class="secondary" type="button" commandfor="work-frida" command="show-modal" aria-label="View work for Frida Öberg">View work</button>
-						<button class="coursework-edit" type="button" commandfor="deadline-frida" command="show-modal" aria-label="Set deadline for Frida Öberg">Set deadline</button>
+						<button class="secondary" type="button" commandfor="work-frida" command="show-modal" aria-label="Details for Frida Öberg">Details</button>
 					</div>
 					<dialog class="panel assignment-dialog work-dialog" id="work-frida" aria-labelledby="work-frida-title">
 						<h2 id="work-frida-title">Student work for Frida Öberg</h2>
@@ -35,10 +34,7 @@
 							<dt>Latest push</dt><dd>28 Nov, 00:14 CET · @frida-dev · feature/search</dd>
 							<dt>Assignment deadline</dt><dd>27 Nov, 23:59 CET</dd>
 						</dl>
-						<button class="secondary" type="button" commandfor="work-frida" command="close">Close</button>
-					</dialog>
-					<dialog class="panel assignment-dialog" id="deadline-frida" aria-labelledby="deadline-frida-title">
-						<h2 id="deadline-frida-title">Individual deadline for Frida Öberg</h2>
+						<h3>Individual deadline</h3>
 						<form class="stack" method="dialog">
 							<label>Deadline in Stockholm<input type="datetime-local" name="deadline" value="" required></label>
 							<label data-deadline-offset hidden>UTC offset for a repeated autumn hour<select name="offset" disabled>
@@ -49,7 +45,7 @@
 							<p class="muted">Deadline changes are disabled in this preview.</p>
 							<div class="row-actions">
 								<button type="button" disabled>Save individual deadline</button>
-								<button class="secondary" type="button" commandfor="deadline-frida" command="close">Cancel</button>
+								<button class="secondary" type="button" commandfor="work-frida" command="close">Cancel</button>
 							</div>
 						</form>
 					</dialog>
@@ -61,8 +57,7 @@
 						<div class="review-metrics">6 commits<small>1 branch</small></div>
 					</div>
 					<div class="row-actions">
-						<button class="secondary" type="button" commandfor="work-kim" command="show-modal" aria-label="View work for Kim Andersson">View work</button>
-						<button class="coursework-edit" type="button" commandfor="deadline-kim" command="show-modal" aria-label="Set deadline for Kim Andersson">Set deadline</button>
+						<button class="secondary" type="button" commandfor="work-kim" command="show-modal" aria-label="Details for Kim Andersson">Details</button>
 					</div>
 					<dialog class="panel assignment-dialog work-dialog" id="work-kim" aria-labelledby="work-kim-title">
 						<h2 id="work-kim-title">Student work for Kim Andersson</h2>
@@ -73,10 +68,7 @@
 							<dt>Latest push</dt><dd>28 Nov, 08:14 CET · @kimdev · main</dd>
 							<dt>Assignment deadline</dt><dd>27 Nov, 23:59 CET</dd>
 						</dl>
-						<button class="secondary" type="button" commandfor="work-kim" command="close">Close</button>
-					</dialog>
-					<dialog class="panel assignment-dialog" id="deadline-kim" aria-labelledby="deadline-kim-title">
-						<h2 id="deadline-kim-title">Individual deadline for Kim Andersson</h2>
+						<h3>Individual deadline</h3>
 						<form class="stack" method="dialog">
 							<label>Deadline in Stockholm<input type="datetime-local" name="deadline" value="" required></label>
 							<label data-deadline-offset hidden>UTC offset for a repeated autumn hour<select name="offset" disabled>
@@ -87,7 +79,7 @@
 							<p class="muted">Deadline changes are disabled in this preview.</p>
 							<div class="row-actions">
 								<button type="button" disabled>Save individual deadline</button>
-								<button class="secondary" type="button" commandfor="deadline-kim" command="close">Cancel</button>
+								<button class="secondary" type="button" commandfor="work-kim" command="close">Cancel</button>
 							</div>
 						</form>
 					</dialog>
@@ -100,8 +92,7 @@
 						<small>Individual deadline · 30 Nov, 23:59 CET</small>
 					</div>
 					<div class="row-actions">
-						<button class="secondary" type="button" commandfor="work-martin" command="show-modal" aria-label="View work for Martin Wallin">View work</button>
-						<button class="coursework-edit" type="button" commandfor="deadline-martin" command="show-modal" aria-label="Edit deadline for Martin Wallin">Edit deadline</button>
+						<button class="secondary" type="button" commandfor="work-martin" command="show-modal" aria-label="Details for Martin Wallin">Details</button>
 					</div>
 					<dialog class="panel assignment-dialog work-dialog" id="work-martin" aria-labelledby="work-martin-title">
 						<h2 id="work-martin-title">Student work for Martin Wallin</h2>
@@ -112,10 +103,7 @@
 							<dt>Latest push</dt><dd>28 Nov, 09:05 CET · @course-teacher · main</dd>
 							<dt>Individual deadline</dt><dd>30 Nov, 23:59 CET</dd>
 						</dl>
-						<button class="secondary" type="button" commandfor="work-martin" command="close">Close</button>
-					</dialog>
-					<dialog class="panel assignment-dialog" id="deadline-martin" aria-labelledby="deadline-martin-title">
-						<h2 id="deadline-martin-title">Individual deadline for Martin Wallin</h2>
+						<h3>Individual deadline</h3>
 						<form class="stack" method="dialog">
 							<label>Deadline in Stockholm<input type="datetime-local" name="deadline" value="2026-11-30T23:59" required></label>
 							<label data-deadline-offset hidden>UTC offset for a repeated autumn hour<select name="offset" disabled>
@@ -126,7 +114,7 @@
 							<p class="muted">Deadline changes are disabled in this preview.</p>
 							<div class="row-actions">
 								<button type="button" disabled>Save individual deadline</button>
-								<button class="secondary" type="button" commandfor="deadline-martin" command="close">Cancel</button>
+								<button class="secondary" type="button" commandfor="work-martin" command="close">Cancel</button>
 							</div>
 							<button class="secondary" type="button" disabled>Use assignment deadline</button>
 						</form>
@@ -139,8 +127,7 @@
 						<div class="review-metrics">0 commits<small>1 branch</small></div>
 					</div>
 					<div class="row-actions">
-						<button class="secondary" type="button" commandfor="work-sofia" command="show-modal" aria-label="View work for Sofia Karlsson">View work</button>
-						<button class="coursework-edit" type="button" commandfor="deadline-sofia" command="show-modal" aria-label="Set deadline for Sofia Karlsson">Set deadline</button>
+						<button class="secondary" type="button" commandfor="work-sofia" command="show-modal" aria-label="Details for Sofia Karlsson">Details</button>
 					</div>
 					<dialog class="panel assignment-dialog work-dialog" id="work-sofia" aria-labelledby="work-sofia-title">
 						<h2 id="work-sofia-title">Student work for Sofia Karlsson</h2>
@@ -150,10 +137,7 @@
 							<dt>Started</dt><dd>28 Nov, 08:12 CET · After deadline</dd>
 							<dt>Assignment deadline</dt><dd>27 Nov, 23:59 CET</dd>
 						</dl>
-						<button class="secondary" type="button" commandfor="work-sofia" command="close">Close</button>
-					</dialog>
-					<dialog class="panel assignment-dialog" id="deadline-sofia" aria-labelledby="deadline-sofia-title">
-						<h2 id="deadline-sofia-title">Individual deadline for Sofia Karlsson</h2>
+						<h3>Individual deadline</h3>
 						<form class="stack" method="dialog">
 							<label>Deadline in Stockholm<input type="datetime-local" name="deadline" value="" required></label>
 							<label data-deadline-offset hidden>UTC offset for a repeated autumn hour<select name="offset" disabled>
@@ -164,7 +148,7 @@
 							<p class="muted">Deadline changes are disabled in this preview.</p>
 							<div class="row-actions">
 								<button type="button" disabled>Save individual deadline</button>
-								<button class="secondary" type="button" commandfor="deadline-sofia" command="close">Cancel</button>
+								<button class="secondary" type="button" commandfor="work-sofia" command="close">Cancel</button>
 							</div>
 						</form>
 					</dialog>

@@ -25,9 +25,10 @@ export function studentAssignments(response: ServerResponse, className: string, 
 	return page(response, 200, className, content || '<section class="panel student-panel"><h2>Class assignments</h2><p>There are no assignments yet.</p></section>');
 }
 
-export function studentRoster(response: ServerResponse, className: string, username: string, path: string, csrf: string, entries: RosterEntry[]) {
+export function studentRoster(response: ServerResponse, className: string, username: string, path: string, csrf: string, entries: RosterEntry[], registrationToken?: string) {
 	const selection = entries.length ? `<form class="stack" method="post" action="${h(path)}">
 		${csrfInput(csrf)}
+		${registrationToken ? `<input type="hidden" name="registrationToken" value="${h(registrationToken)}">` : ''}
 		<label>Your name<select name="entryId" required>
 			<option value="">Select your name</option>
 			${entries.map(({ id, nameRevision, displayName }) => `<option value="${id}:${nameRevision}">${h(displayName)}</option>`).join('')}
