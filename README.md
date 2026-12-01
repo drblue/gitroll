@@ -44,6 +44,16 @@ Run `docker compose up -d --build`. The service listens on the host's loopback i
 
 The host database lives at `data/git-invited.sqlite`. To migrate an existing database, use SQLite's `.backup` command and place the copy at that path before starting the service. Before updates, back up the database and use `docker compose up -d --build` from the same directory. Recreating the container preserves the mounted database. A restart signs users out.
 
+## Run Git Rolling alongside Git Invited
+
+Use a separate checkout of the native assignments release on the Docker host. Copy `.env.example` to `.env.production` in that checkout and supply the production GitHub organization, installation and OAuth credentials, teacher IDs and webhook secret. Keep the installation key at `.secrets/git-rolling.pem`. Create `data/git-rolling/` with write access for UID 1000 and give that UID read access to the key. Leave `GITROLL_HISTORY_DIR` empty to keep repository history alongside the database.
+
+```sh
+docker compose --env-file .env.production -f compose.git-rolling.yaml up -d --build
+```
+
+Route HTTPS for `git-roll.legendarycode.se` to `127.0.0.1:4397` on the Docker host. Configure the Git Rolling OAuth App callback as `https://git-roll.legendarycode.se/auth/callback` and the GitHub App webhook as `https://git-roll.legendarycode.se/webhooks/github`. The [pilot guide](docs/native-assignments-pilot.md) lists the required permissions and webhook events. Sign in at `https://git-roll.legendarycode.se/teacher` to verify the deployment.
+
 ## Register students
 
 Open a class on the teacher dashboard. Add names individually or import a UTF-8 CSV with one name per line and an optional second column for the display name. If you include a header, use `Name,Display name`. Rename duplicate entries if students need more descriptive labels.

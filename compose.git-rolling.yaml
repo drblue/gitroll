@@ -1,0 +1,27 @@
+name: git-rolling
+services:
+  app:
+    build: .
+    image: git-rolling:local
+    restart: unless-stopped
+    env_file: .env.production
+    environment:
+      GITROLL_ORIGIN: https://git-roll.legendarycode.se
+      GITROLL_HOST: 0.0.0.0
+      GITROLL_PORT: "3000"
+      GITROLL_DATABASE: /app/data/git-rolling.sqlite
+      GITHUB_PRIVATE_KEY_PATH: /run/secrets/github-app.pem
+    ports:
+      - "127.0.0.1:${GIT_ROLLING_HOST_PORT:-4397}:3000"
+    volumes:
+      - type: bind
+        source: ./data/git-rolling
+        target: /app/data
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./.secrets/git-rolling.pem
+        target: /run/secrets/github-app.pem
+        read_only: true
+        bind:
+          create_host_path: false
